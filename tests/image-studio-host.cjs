@@ -115,7 +115,7 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     const tool = "plugin__image-studio__draw_image";
     const drawTool = runtime.pluginToolSchemas(context).find(t => t.function.name === tool);
     assert.ok(drawTool);
-    const promptDescription = drawTool.function.parameters.properties.input.properties.prompt.description;
+    const promptDescription = drawTool.function.parameters.properties.prompt.description;
     assert.match(promptDescription, /用户未指定新图画面时自行设计/);
     assert.match(promptDescription, /动作、视角或主体布局上明显不同的新构思/);
     assert.match(promptDescription, /复刻、修复和局部编辑按用户指定范围/);

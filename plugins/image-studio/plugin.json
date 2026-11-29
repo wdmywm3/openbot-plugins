@@ -348,7 +348,7 @@
           "description": "生成一张图片或 GIF 动图。拟写提示词前按当前可用的 image-studio:imagegen 指南构图。普通生图和改图使用 mode=image。画自己的角色形象使用 mode=selfie，自动选取角色形象图，可另传聊天参考图或指定视角。两种方式分别启用。返回可发送的图片地址。",
           "scope": "all",
           "permission": "member",
-          "effect": "external",
+          "effect": "write",
           "mutating": true,
           "cancellation": "cooperative",
           "admission": {

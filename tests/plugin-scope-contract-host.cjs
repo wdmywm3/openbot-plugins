@@ -72,8 +72,20 @@ for (const { id, version } of entries) {
       assert.equal(get(a, chat, caller).enabled, false);
       assert.equal(get(a, chat, owner).enabled, true);
       for (const tool of local.tools) {
-        assert.equal(pluginOperationAccess(a, local, tool, owner, owner, "tool").allowed, true);
+        const access = pluginOperationAccess(a, local, tool, owner, owner, "tool");
+        if (tool.effect === "external") {
+          assert.equal(access.allowed, false);
+          assert.equal(access.code, "EXTERNAL_EFFECT_RESTRICTED");
+        } else {
+          assert.equal(access.allowed, true);
+        }
       }
+      a.config.externalEffectPolicy = { version: 1, allow: { "plugin:computer-use": { contexts: ["group:owner"] } } };
+      for (const tool of local.tools) {
+        assert.equal(pluginOperationAccess(a, local, tool, owner, owner, "tool").allowed, true);
+        assert.equal(pluginOperationAccess(a, local, tool, caller, caller, "tool").allowed, false);
+      }
+      delete a.config.externalEffectPolicy;
       local.conversationTypes = ["private:owner"];
       assert.equal(get(a, chat, owner).enabled, false);
       delete local.conversationTypes;
