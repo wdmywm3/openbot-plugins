@@ -37,10 +37,10 @@ description: 通过画图插件生成图片、自拍或动图，编辑参考图�
 
 ## 提交和使用结果
 
-用 `draw_image` 的 `action:"start"` 提交；外层填写简短的 `title` 和稳定的 `requestKey`，`input` 中放 `mode`、创作正文 `prompt` 及本张所需的参数。一次生成一张，本轮有多条请求时分别关联真实的 `messageId`。同一条消息的多张参考使用相同的 `messageId`，按附件顺序填写从 0 起的 `index`。同一请求重试沿用原 key。
+直接调用 draw_image 传入 mode、创作正文 prompt 及本张所需的参数，按需附简短的 _title 和稳定的 _requestKey。一次生成一张，群聊本轮有多条请求时用 _messageId 分别关联真实的原消息。同一条消息的多张参考使用相同的 messageId，按附件顺序填写从 0 起的 index。同一请求重试沿用原 _requestKey。
 
 画自己的聊天表情用 `mode:"selfie"` 和 `purpose:"sticker"`，成品填写 `stickerName`。画其他角色的表情用 `mode:"image"`。用途和成品交付见 [工具参数](references/tool-use.md)。
 
 提交后等待原任务回执。生成成功时，按原请求用 `images[].url` 交付、暂存或继续改图。查询、取回旧图、取消及工具字段详见 `references/tool-use.md`；选择服务和模型时再读 `references/provider-controls.md`。
 
-失败回执带有原因时，把确认的原因告诉请求者。原提交者只收到失败状态时，用原任务编号查一次 `action:"status"` 获取诊断，只转述与这次画图有关的事实。服务明确拒绝了可选参数且修正后仍符合原要求时，可以修正参数再画一次。连接中断或交付失败时先查原任务和成品，避免重复生成。
+失败回执带有原因时，把确认的原因告诉请求者。原提交者只收到失败状态时，用内置 plugin 工具（action: "status", pluginId: "image-studio", jobId）查一次获取诊断，只转述与这次画图有关的事实。服务明确拒绝了可选参数且修正后仍符合原要求时，可以修正参数再画一次。连接中断或交付失败时先查原任务和成品，避免重复生成。

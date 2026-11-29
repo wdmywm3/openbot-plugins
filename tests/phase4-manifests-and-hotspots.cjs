@@ -70,6 +70,41 @@ function checkSkills() {
   assert.equal(fs.existsSync(path.join(root, "plugins/image-studio/skills/gpt-image/references/prompting.md")), false);
   assert.equal(fs.existsSync(path.join(root, "plugins/image-studio/skills/gpt-image/references/sample-prompts.md")), false);
   assert.equal(fs.existsSync(path.join(root, "plugins/image-studio/skills/imagegen/references/prompting.md")), true);
+
+  const skillMarkdowns = [];
+  const walkSkills = dir => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walkSkills(full);
+      else if (entry.name.endsWith(".md")) skillMarkdowns.push(full);
+    }
+  };
+  for (const pluginDir of fs.readdirSync(path.join(root, "plugins"), { withFileTypes: true })) {
+    if (!pluginDir.isDirectory()) continue;
+    const skillsDir = path.join(root, "plugins", pluginDir.name, "skills");
+    if (fs.existsSync(skillsDir)) walkSkills(skillsDir);
+  }
+  const legacyStartPatterns = [/action\s*=\s*["']?start/i, /action\s*:\s*["']start["']/i];
+  const legacyStatusPatterns = [/action\s*=\s*["']?status/i, /action\s*:\s*["']status["']/i];
+  for (const file of skillMarkdowns) {
+    const lines = fs.readFileSync(file, "utf8").split(/\r?\n/);
+    const nonSubagent = lines.filter(line => !/subagent|mode:\s*"worker"/.test(line)).join("\n");
+    const nonBuiltinPlugin = lines.filter(line => !/(?:内置|通用).*plugin|plugin\s*工具/.test(line)).join("\n");
+    for (const pattern of legacyStartPatterns) {
+      assert.equal(
+        pattern.test(nonSubagent),
+        false,
+        `${path.relative(root, file)} should not contain legacy start envelope wording (${pattern})`
+      );
+    }
+    for (const pattern of legacyStatusPatterns) {
+      assert.equal(
+        pattern.test(nonBuiltinPlugin),
+        false,
+        `${path.relative(root, file)} should not contain legacy tool status polling wording (${pattern})`
+      );
+    }
+  }
 }
 
 async function checkMemeEngineExportTtlAndAbort() {
