@@ -1,7 +1,7 @@
 "use strict";
-function createScheduledTaskRepository(db) {
-  const activity = require("./task-activity-index.cjs").createTaskActivityIndex(db);
-  db.exec(`CREATE TABLE IF NOT EXISTS scheduled_tasks(id TEXT PRIMARY KEY, channel_id TEXT NOT NULL, value_json TEXT NOT NULL);
+function createScheduledTaskRepository(db, { initialize = true } = {}) {
+  const activity = initialize && require("./task-activity-index.cjs").createTaskActivityIndex(db);
+  if (initialize) db.exec(`CREATE TABLE IF NOT EXISTS scheduled_tasks(id TEXT PRIMARY KEY, channel_id TEXT NOT NULL, value_json TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS idx_scheduled_tasks_channel ON scheduled_tasks(channel_id);
     CREATE TABLE IF NOT EXISTS scheduled_task_runs(id TEXT PRIMARY KEY, task_id TEXT NOT NULL, channel_id TEXT NOT NULL, started_at INTEGER NOT NULL, value_json TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS idx_scheduled_task_runs ON scheduled_task_runs(task_id,started_at);

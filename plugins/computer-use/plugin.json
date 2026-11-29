@@ -35,7 +35,7 @@
         {
           "name": "operate", "export": "operate",
           "description": "主代理在私聊和群聊中用此入口把主人交办的整项电脑操作交给子代理。等执行结果后再回复。群聊选择主人本轮的原消息。",
-          "scope": "all", "permission": "owner", "mutating": true,
+          "scope": "all", "permission": "owner", "effect": "external", "mutating": true,
           "inputSchema": { "type": "object", "additionalProperties": false, "required": ["task"], "properties": {
             "task": { "type": "string", "minLength": 1, "maxLength": 8000, "description": "主人的完整任务，包括指定应用、目标和交付要求。" },
             "shareScreenshot": { "type": "boolean", "description": "仅当主人明确要求把窗口截图发到当前聊天时设为 true。" }
@@ -43,21 +43,21 @@
         },
         {
           "name": "windows", "export": "windows", "description": "供执行子代理按应用名、窗口标题或进程号查找本机已打开的窗口。",
-          "scope": "all", "permission": "owner", "mutating": false,
+          "scope": "all", "permission": "owner", "effect": "read", "mutating": false,
           "inputSchema": { "type": "object", "additionalProperties": false, "properties": {
             "query": { "type": "string", "maxLength": 160 }, "pid": { "type": "integer", "minimum": 1 }
           } }
         },
         {
           "name": "open_app", "export": "open_app", "description": "供执行子代理按显示名称打开主人指定的应用。需要已允许打开应用或激活窗口。",
-          "scope": "all", "permission": "owner", "mutating": true,
+          "scope": "all", "permission": "owner", "effect": "external", "mutating": true,
           "inputSchema": { "type": "object", "additionalProperties": false, "required": ["name"], "properties": {
             "name": { "type": "string", "minLength": 1, "maxLength": 100 }
           } }
         },
         {
           "name": "view", "export": "view", "description": "供执行子代理读取选定窗口的控件、文字和快照编号。需要视觉定位时可附窗口图片。",
-          "scope": "all", "permission": "owner", "mutating": false,
+          "scope": "all", "permission": "owner", "effect": "read", "mutating": false,
           "inputSchema": { "type": "object", "additionalProperties": false, "required": ["pid", "window_id"], "properties": {
             "pid": { "type": "integer", "minimum": 1 }, "window_id": { "type": "integer", "minimum": 1 },
             "query": { "type": "string", "maxLength": 200 }, "image": { "type": "boolean" }
@@ -65,7 +65,7 @@
         },
         {
           "name": "act", "export": "act", "description": "供执行子代理对最近一次观察的窗口执行一个动作。用控件 token 或当前图片的相对坐标定位，动作后重新观察。",
-          "scope": "all", "permission": "owner", "mutating": true,
+          "scope": "all", "permission": "owner", "effect": "external", "mutating": true,
           "inputSchema": { "type": "object", "additionalProperties": false, "required": ["view", "action"], "properties": {
             "view": { "type": "string", "minLength": 1, "maxLength": 64 },
             "action": { "type": "string", "enum": ["click", "type", "key", "scroll", "drag"] },
@@ -85,14 +85,14 @@
         },
         {
           "name": "screenshot", "export": "screenshot", "description": "供执行子代理取得主人明确要求回传的窗口截图，生成可在当前聊天发送的图片地址。",
-          "scope": "all", "permission": "owner", "mutating": true,
+          "scope": "all", "permission": "owner", "effect": "external", "mutating": true,
           "inputSchema": { "type": "object", "additionalProperties": false, "required": ["pid", "window_id"], "properties": {
             "pid": { "type": "integer", "minimum": 1 }, "window_id": { "type": "integer", "minimum": 1 }
           } }
         },
         {
           "name": "finish", "export": "finish", "description": "供执行子代理结束操作并释放当前任务占用的桌面。",
-          "scope": "all", "permission": "owner", "mutating": false,
+          "scope": "all", "permission": "owner", "effect": "read", "mutating": false,
           "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} }
         }
       ],

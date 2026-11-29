@@ -100,7 +100,9 @@ function createChannelDocumentRepository(db, { now = Date.now } = {}) {
       updatedAt: time, status: String(proposal.status || "active").slice(0, 64),
       sourceIds: Array.isArray(proposal.sourceIds) ? [...new Set(proposal.sourceIds.map(String))] : [], noteRefs: proposal.noteRefs || [],
       ...(proposal.metadata ? { metadata: proposal.metadata } : {}) };
-    if (metadata.sourceIds.length > 500 || !Array.isArray(metadata.noteRefs) || Buffer.byteLength(JSON.stringify(metadata)) > 64 * 1024) throw fail("资料元信息过大或无效");
+    if (metadata.sourceIds.length > 500) throw fail("资料来源数量超过 500 条");
+    if (!Array.isArray(metadata.noteRefs)) throw fail("资料笔记引用必须为数组");
+    if (Buffer.byteLength(JSON.stringify(metadata)) > 64 * 1024) throw fail("资料元信息超过 64 KiB");
     const fingerprint = hash(JSON.stringify([scope, id, relativePath, expectedHash, targetHash,
       metadata.kind, metadata.title, metadata.status, metadata.sourceIds, metadata.noteRefs, metadata.metadata || null,
       proposal.resolvesOpId || null, proposal.resolutionMode || null]));

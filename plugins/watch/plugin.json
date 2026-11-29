@@ -123,6 +123,7 @@
           "description": "查询视频读取进度。就绪后会后台建立字幕索引，以便用 watch_search 按含义检索片段。",
           "scope": "all",
           "permission": "member",
+          "effect": "read",
           "mutating": false,
           "inputSchema": {
             "type": "object",
@@ -144,6 +145,7 @@
           "description": "按含义查询当前聊天已读取的视频字幕和音频转写，返回真实时间戳；可指定 job_id 限定视频。",
           "scope": "all",
           "permission": "member",
+          "effect": "read",
           "mutating": false,
           "inputSchema": {
             "type": "object",
@@ -169,7 +171,8 @@
           "description": "读取视频或音频：页面优先通过内置浏览器；字幕优先，无字幕时本地转写。支持仅读文字、附件、直链和本地文件。在线每段最多60秒，文件每段最多600秒。",
           "scope": "all",
           "permission": "member",
-          "mutating": false,
+          "effect": "write",
+          "mutating": true,
           "cancellation": "cooperative",
           "inputSchema": {
             "type": "object",
@@ -322,7 +325,8 @@
           "description": "按已有分镜编号补看细节；在线任务重新定位原页面，文件任务复用原文件。",
           "scope": "all",
           "permission": "member",
-          "mutating": false,
+          "effect": "write",
+          "mutating": true,
           "cancellation": "cooperative",
           "inputSchema": {
             "type": "object",

@@ -348,6 +348,8 @@
           "description": "生成一张图片或 GIF 动图。拟写提示词前按当前可用的 image-studio:imagegen 指南构图。普通生图和改图使用 mode=image。画自己的角色形象使用 mode=selfie，自动选取角色形象图，可另传聊天参考图或指定视角。两种方式分别启用。返回可发送的图片地址。",
           "scope": "all",
           "permission": "member",
+          "effect": "external",
+          "mutating": true,
           "cancellation": "cooperative",
           "admission": {
             "global": "globalConcurrency",
@@ -512,6 +514,8 @@
           "description": "补发本聊天已生成的画图结果时，传入原任务或会话中记录的完整图片地址，取得当前可发送的地址。复用原图，不消耗生图额度。",
           "scope": "all",
           "permission": "member",
+          "effect": "write",
+          "mutating": true,
           "inputSchema": {
             "type": "object",
             "properties": {

@@ -19,22 +19,24 @@ async function call(ctx, name, args) {
   return value;
 }
 
+const MAX_HISTORY_SCAN_PAGES = 50;
+
 async function message(ctx, id) {
   const matches = item => String(item?.id || "") === id || String(item?.providerMessageId || "") === id;
   if (matches(ctx.message)) return ctx.message;
   let cursor;
   const seen = new Set();
-  for (;;) {
+  for (let page = 0; page < MAX_HISTORY_SCAN_PAGES; page += 1) {
     ctx.signal?.throwIfAborted();
     const history = await ctx.api.readHistory({ limit: 100, ...(cursor ? { cursor } : {}) });
     const found = (history.items || []).find(matches);
     if (found) return found;
     const next = history.nextCursor;
-    if (!next) break;
+    if (!next) throw new Error("当前聊天中找不到指定的视频消息，请提供消息编号、视频链接或附件");
     if (seen.has(next)) throw new Error("聊天记录分页没有前进");
     seen.add(next); cursor = next;
   }
-  throw new Error("当前聊天中找不到指定的视频消息，请提供消息编号、视频链接或附件");
+  throw new Error("在最近 5000 条聊天记录中找不到指定的视频消息，请提供消息编号、视频链接或附件");
 }
 
 const LEGACY_INLINE_BYTES = 6 * 1024 * 1024;

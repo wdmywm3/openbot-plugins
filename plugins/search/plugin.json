@@ -160,6 +160,7 @@
             "search_web",
             "mcp__anysearch__search"
           ],
+          "effect": "read",
           "mutating": false
         },
         {
@@ -195,6 +196,7 @@
             "web_fetch",
             "mcp__anysearch__extract"
           ],
+          "effect": "read",
           "mutating": false
         },
         {
@@ -203,6 +205,8 @@
           "description": "下载候选图片供核对。查看预览后，要给对方看图，就把 result.reference.url 放进 qqReply 的 <image src=\"…\"/>。要用作画图参考，就把 result.reference 交给画图工具。",
           "scope": "all",
           "permission": "member",
+          "effect": "write",
+          "mutating": true,
           "cancellation": "cooperative",
           "inputSchema": {
             "type": "object",
@@ -257,6 +261,7 @@
             "field": "imageProvider",
             "equals": "google"
           },
+          "effect": "read",
           "mutating": false
         },
         {
@@ -341,6 +346,7 @@
           "permissionAliases": [
             "web_search"
           ],
+          "effect": "read",
           "mutating": false
         },
         {
@@ -379,6 +385,7 @@
           "permissionAliases": [
             "web_search"
           ],
+          "effect": "read",
           "mutating": false
         }
       ],

@@ -52,6 +52,8 @@
           "description": "查询网络梗、缩写和流行语；返回含义、用法和来源，未收录时明确告知。",
           "scope": "all",
           "permission": "member",
+          "effect": "read",
+          "mutating": false,
           "inputSchema": {
             "type": "object",
             "properties": {

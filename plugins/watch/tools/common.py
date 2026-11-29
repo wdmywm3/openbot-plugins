@@ -162,17 +162,28 @@ class Runner:
             except OSError:
                 raise WatchError(f"无法启动 {Path(args[0]).name}，请检查运行依赖") from None
             deadline = time.monotonic() + timeout
+            next_dir_check = 0.0
+            next_root_check = 0.0
             try:
                 while child.poll() is None:
                     self.check()
-                    if time.monotonic() > deadline:
+                    now = time.monotonic()
+                    if now > deadline:
                         raise WatchError(f"{Path(args[0]).name} 执行超时")
                     if out.tell() + err.tell() > 12 * 1024 * 1024:
                         raise WatchError("处理输出过大")
-                    if tree_size(self.directory) > MAX_MEDIA + 32 * 1024 * 1024 or tree_size(self.root) > MAX_STORAGE:
-                        raise WatchError("视频或缓存超过容量限制")
+                    if now >= next_dir_check:
+                        if tree_size(self.directory) > MAX_MEDIA + 32 * 1024 * 1024:
+                            raise WatchError("视频或缓存超过容量限制")
+                        next_dir_check = now + 1.0
+                    if now >= next_root_check:
+                        if tree_size(self.root) > MAX_STORAGE:
+                            raise WatchError("视频或缓存超过容量限制")
+                        next_root_check = now + 5.0
                     self.cancelled.wait(0.2)
                 self.check()
+                if tree_size(self.directory) > MAX_MEDIA + 32 * 1024 * 1024 or tree_size(self.root) > MAX_STORAGE:
+                    raise WatchError("视频或缓存超过容量限制")
                 out.seek(0)
                 err.seek(0)
                 stdout = out.read(12 * 1024 * 1024).decode("utf-8", "replace")

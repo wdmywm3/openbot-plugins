@@ -54,6 +54,7 @@ async function appendItem(ctx, id, value, revision) {
 async function all(ctx, includeDeleted = false) {
   const rows = []; let cursor;
   do {
+    ctx.signal?.throwIfAborted();
     const page = await ctx.api.database({ name: "library", scope: "channel", collection: "items", action: "query", limit: 100, ...(cursor ? { cursor } : {}) });
     rows.push(...page.records); cursor = page.nextCursor;
     if (rows.length > 20000) throw Error("图库超过当前容量，请先整理");
@@ -1093,6 +1094,7 @@ module.exports.beforeModel = async ctx => {
 async function hasVisible(ctx) {
   let cursor;
   do {
+    ctx.signal?.throwIfAborted();
     const page = await ctx.api.database({ name: "library", scope: "channel", collection: "items", action: "query", limit: 100, ...(cursor ? { cursor } : {}) });
     if (page.records.some(row => visible(ctx, row.value))) return true;
     cursor = page.nextCursor;

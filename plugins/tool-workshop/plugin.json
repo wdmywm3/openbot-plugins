@@ -80,6 +80,8 @@
           "description": "编写、检查、试运行和保存当前私聊的工具。先 read/list，再按当前 revision 更新；保存要求当前草稿已经通过试运行。",
           "scope": "private",
           "permission": "owner",
+          "effect": "write",
+          "mutating": true,
           "cancellation": "cooperative",
           "timeoutMs": 200000,
           "inputSchema": {
@@ -161,6 +163,8 @@
           "description": "执行当前私聊已保存的工具。先通过 manage list/read 取得工具 ID、revision 和参数说明；新草稿不影响已保存版本。",
           "scope": "private",
           "permission": "owner",
+          "effect": "external",
+          "mutating": true,
           "cancellation": "cooperative",
           "timeoutMs": 200000,
           "inputSchema": {

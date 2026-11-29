@@ -37,6 +37,8 @@
           "export": "butler",
           "permission": "owner",
           "scope": "private",
+          "effect": "write",
+          "mutating": true,
           "description": "查看、停止或续办主人私聊中的事项。note 提交值得后续查证的公开问题，resume 用主人新补充恢复原事项。create 跟进公开 HTTPS 网页，append 追加条件，remember 保存明确确认的长期偏好。learn 仅在主人明确要求总结技能、且有两个不同回合的明确成功回执时提交文字草稿。",
           "inputSchema": {
             "type": "object",

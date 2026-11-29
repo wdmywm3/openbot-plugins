@@ -53,7 +53,8 @@ function decodedFile(buffer, length, opened) {
 function currentFileSync(target) {
   const stat = inspectSync(target);
   if (!stat) return null;
-  if (!stat.isFile() || stat.size > MAX_READ_BYTES) throw fail("资料不存在、不是普通文件或超过 8 MiB");
+  if (!stat.isFile()) throw fail("资料不是普通文件");
+  if (stat.size > MAX_READ_BYTES) throw fail("资料文件超过 8 MiB");
   const handle = fsSync.openSync(target, "r");
   try {
     const opened = fsSync.fstatSync(handle); checkOpened(stat, opened);
@@ -71,7 +72,8 @@ function currentFileSync(target) {
 async function currentFile(target) {
   const stat = await inspect(target);
   if (!stat) return null;
-  if (!stat.isFile() || stat.size > MAX_READ_BYTES) throw fail("资料不存在、不是普通文件或超过 8 MiB");
+  if (!stat.isFile()) throw fail("资料不是普通文件");
+  if (stat.size > MAX_READ_BYTES) throw fail("资料文件超过 8 MiB");
   const handle = await fs.open(target, "r");
   try {
     const opened = await handle.stat();

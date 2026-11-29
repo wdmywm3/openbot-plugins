@@ -81,6 +81,7 @@
           "description": "按表达含义检索表情（区分随手配图和必要表情）、填字，或收藏当前聊天图片和工具生成的图片。实例主人明确指定一张已收藏的图片时可从实例图库删除。",
           "scope": "all",
           "permission": "member",
+          "effect": "write",
           "mutating": true,
           "inputSchema": {
             "type": "object",
@@ -868,11 +869,7 @@
         "qpic.cn",
         "*.qpic.cn",
         "multimedia.nt.qq.com.cn",
-        "*.qq.com.cn",
-        "huggingface.co",
-        "hf-mirror.com",
-        "*.hf.co",
-        "*.huggingface.co"
+        "*.qq.com.cn"
       ],
       "background": {
         "export": "recover",

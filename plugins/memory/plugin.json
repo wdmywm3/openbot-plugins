@@ -142,6 +142,7 @@
           "export": "recall",
           "scope": "all",
           "permission": "member",
+          "effect": "read",
           "mutating": false,
           "description": "默认按含义查找当前聊天的正式记忆，支持文字、图片和图文联合查询。用 topics 打开跨会话主题并按引用阅读记忆和原文。查原始聊天使用 chat_history，查已跳过的超大图片使用 skipped_images。按编号读记忆全文、修改或遗忘使用宿主 memory。",
           "inputSchema": {
@@ -191,6 +192,7 @@
           "export": "memory",
           "scope": "all",
           "permission": "member",
+          "effect": "write",
           "mutating": true,
           "description": "记住、核对或纠正当前聊天的记录。remember 支持人物画像，record 填 category=profile、kind、subjectRefs 和 attributes.profile，sourceQuote 摘录对应成员原话。先查同一事实，纠正时修订原条目。只有回执 ok=true 才能确认已记住。",
           "inputSchema": {
@@ -279,6 +281,7 @@
           "export": "handoffFollowup",
           "scope": "private",
           "permission": "owner",
+          "effect": "write",
           "mutating": true,
           "description": "主人明确要求在原私聊把一项尚未运行的单次复查移交给私人管家时使用。以读取到的记忆编号和修订版本移交，并引用本轮主人原话。先确认原聊天已启用私人管家。",
           "inputSchema": {
@@ -298,6 +301,7 @@
           "export": "organize",
           "scope": "all",
           "permission": "member",
+          "effect": "write",
           "mutating": true,
           "description": "处理已开始的记忆整理批次：按需查询旧记忆、补读本批原文并提交有依据的提案。需要当前批次 ticket；普通聊天请用 recall 和 memory。",
           "inputSchema": {

@@ -3,7 +3,7 @@ name: stickers
 description: 在聊天中按表达含义检索表情、查看候选原图，或收藏值得以后复用的聊天表情。
 ---
 
-调用表情工具时，外层传 `action=start` 和稳定的 `requestKey`，在 `input` 里填本次操作。回执为 `running` 时，用 `action=status` 和 `jobId` 查询。重试同一提交时复用原 `requestKey` 和搜索结果。
+调用表情工具时，直接传入 `action=search` / `render` / `collect` / `remove` / `no_match` 及对应参数。回执为 `running` 时，用内置 `plugin` 工具查询（`action="status"`, `jobId`）；重试同一提交时复用 `_requestKey` 和搜索结果。
 
 结合候选的 `avoidContexts` 判断它容易用错的场合。对方继续斗图时可以接招，停下、换题或认真说事时就收住。候选不合适可用 `action=no_match` 记录原因。
 

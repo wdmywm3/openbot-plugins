@@ -120,6 +120,8 @@
           "export": "agentTool",
           "scope": "all",
           "permission": "member",
+          "effect": "external",
+          "mutating": true,
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -177,6 +179,8 @@
           "export": "agentTool",
           "scope": "all",
           "permission": "member",
+          "effect": "external",
+          "mutating": true,
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -258,6 +262,8 @@
           "export": "agentTool",
           "scope": "all",
           "permission": "member",
+          "effect": "external",
+          "mutating": true,
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -295,6 +301,8 @@
           "scope": "all",
           "permission": "member",
           "readOnly": true,
+          "effect": "read",
+          "mutating": false,
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -350,6 +358,8 @@
           "export": "agentTool",
           "scope": "private",
           "permission": "owner",
+          "effect": "external",
+          "mutating": true,
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -376,6 +386,8 @@
           "export": "agentTool",
           "scope": "all",
           "permission": "member",
+          "effect": "write",
+          "mutating": true,
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -503,6 +515,8 @@
           "scope": "all",
           "permission": "member",
           "readOnly": true,
+          "effect": "read",
+          "mutating": false,
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -541,6 +555,7 @@
           "export": "agentTool",
           "scope": "private",
           "permission": "owner",
+          "effect": "write",
           "mutating": true,
           "inputSchema": {
             "type": "object",
