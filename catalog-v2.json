@@ -39,7 +39,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "5b94fc62375af6c12dc3cf5546f0ca94221a170e",
+      "ref": "b5adbcf3563c1201fca2b76e16c968a694a6f0f5",
       "files": [
         {
           "path": "device-driver.cjs",
@@ -83,8 +83,8 @@
         },
         {
           "path": "skills/android-roaming/SKILL.md",
-          "size": 4835,
-          "sha256": "e948bda702b3dd99a8555b17c377680462ad80bb0a50cd8f5000c4ccc475cb9a"
+          "size": 4893,
+          "sha256": "ed786d7cfcfca17b25c2447a57cd241930b6c43427ee6a2880c671bf0a6869b4"
         },
         {
           "path": "ui/devices.css",
@@ -144,7 +144,7 @@
         ],
         "hasBackgroundAgent": true
       },
-      "ref": "5b94fc62375af6c12dc3cf5546f0ca94221a170e",
+      "ref": "b5adbcf3563c1201fca2b76e16c968a694a6f0f5",
       "files": [
         {
           "path": "MEDIA.md",
@@ -178,8 +178,8 @@
         },
         {
           "path": "skills/bilibili-butler/SKILL.md",
-          "size": 9837,
-          "sha256": "3b97bee52eb26ebb5b53b34603354bf62abb0f99a351c0458b60dc987f3ce023"
+          "size": 9832,
+          "sha256": "b217e712598919bbb9ce0a13d20c136420bb69b19ef8a1b13bbdf01418ed848d"
         },
         {
           "path": "skills/bilibili-butler/references/commands.md",
@@ -193,8 +193,8 @@
         },
         {
           "path": "skills/explore-videos/SKILL.md",
-          "size": 7399,
-          "sha256": "433486e1077b266de48a967c693540910a2a695cfcb77399d1e4eaff55690839"
+          "size": 7445,
+          "sha256": "029e6bb7d3d7965ea8bed07ce46481bac6b23d16373cd613bd4deea13837a9f9"
         }
       ]
     },
@@ -510,7 +510,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "5b94fc62375af6c12dc3cf5546f0ca94221a170e",
+      "ref": "b5adbcf3563c1201fca2b76e16c968a694a6f0f5",
       "files": [
         {
           "path": "README.md",
@@ -544,8 +544,8 @@
         },
         {
           "path": "skills/imagegen/SKILL.md",
-          "size": 6867,
-          "sha256": "e069881586f70016f105d1717fb4d0d3639d909c051ff65dda25163cb11dcc71"
+          "size": 6890,
+          "sha256": "91c094299fa9b6e6ce5932173a65c5bcfe13ae0eebeddb24bd47197e40b315e2"
         },
         {
           "path": "skills/imagegen/references/prompting.md",
@@ -564,8 +564,8 @@
         },
         {
           "path": "skills/imagegen/references/tool-use.md",
-          "size": 4758,
-          "sha256": "6b5fc9fcd43e9a3ed23c8580ae67efeb06710fbc7abae7457be932eb124a03b6"
+          "size": 4853,
+          "sha256": "0c39f9604e6e977bce2b30ae91f0191fa996e11bb4e3669bb0141a22abb93d34"
         },
         {
           "path": "ui/reference.css",
@@ -1549,7 +1549,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "5b94fc62375af6c12dc3cf5546f0ca94221a170e",
+      "ref": "b5adbcf3563c1201fca2b76e16c968a694a6f0f5",
       "files": [
         {
           "path": "README.md",
@@ -1568,8 +1568,8 @@
         },
         {
           "path": "skills/search/SKILL.md",
-          "size": 5183,
-          "sha256": "8ec13802039a6569e4ea59be94cdf86fa605c477143258f28a3fe63d64f0b2fd"
+          "size": 5132,
+          "sha256": "ad5711abb0b0d9942ab970ce531496745e7faa1c8098a1cb8407ecbdc9033cb5"
         }
       ]
     },
