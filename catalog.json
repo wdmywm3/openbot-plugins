@@ -39,7 +39,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "a96b36275bfbe4f9c480cd650dfe90bbcdf4ec84",
+      "ref": "5b94fc62375af6c12dc3cf5546f0ca94221a170e",
       "files": [
         {
           "path": "device-driver.cjs",
@@ -78,8 +78,8 @@
         },
         {
           "path": "plugin.json",
-          "size": 25481,
-          "sha256": "b4596067ac33bb0e98d94905ad2e6f49910eeca0b1c66391502f323a3add8f55"
+          "size": 25921,
+          "sha256": "86de965221056aefa434851687d20fa70f94ecb3bcc03e9c4dea1274ab47ca3e"
         },
         {
           "path": "skills/android-roaming/SKILL.md",
@@ -144,7 +144,7 @@
         ],
         "hasBackgroundAgent": true
       },
-      "ref": "ec489ee1bc4bd273cd1b527fe6f0a4c919e75523",
+      "ref": "5b94fc62375af6c12dc3cf5546f0ca94221a170e",
       "files": [
         {
           "path": "MEDIA.md",
@@ -173,8 +173,8 @@
         },
         {
           "path": "plugin.json",
-          "size": 69767,
-          "sha256": "f40f7eee8d6222be964b044efbe2228751abebb59374c0a074804adf3e95c206"
+          "size": 70978,
+          "sha256": "c1f9a407dc45513a42e3f80afc8a9b4247e9805c4dd85a901961e9e96c5989d1"
         },
         {
           "path": "skills/bilibili-butler/SKILL.md",
@@ -226,7 +226,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "61e3f597b2ba4a2d9dc4c1cda6cee6c408b264a8",
+      "ref": "5b94fc62375af6c12dc3cf5546f0ca94221a170e",
       "files": [
         {
           "path": "README.md",
@@ -250,8 +250,8 @@
         },
         {
           "path": "plugin.json",
-          "size": 6876,
-          "sha256": "70b441e71e521cd83da2c902561dbad2ed8a4ab5f1742fe88ef7273e8b780eff"
+          "size": 7018,
+          "sha256": "bf12b18920c492e94c073f7df9aa600bcee7cadf07bce76d28118d1265db4624"
         },
         {
           "path": "requirements.lock",
@@ -510,7 +510,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "1e3df2158e9f799ea53f56118af621c3276fc7a7",
+      "ref": "5b94fc62375af6c12dc3cf5546f0ca94221a170e",
       "files": [
         {
           "path": "README.md",
@@ -524,8 +524,8 @@
         },
         {
           "path": "plugin.json",
-          "size": 27342,
-          "sha256": "674330cd8b76ac46933795e9040d8861d4fd395d3c1a6d82fc8177b90c6ddd3d"
+          "size": 27456,
+          "sha256": "08e9dc1d6847e64b8b0d3e83105538bf1897b123050e03858bf91114d11c90e4"
         },
         {
           "path": "skills/gpt-image/LICENSE.txt",
@@ -534,18 +534,8 @@
         },
         {
           "path": "skills/gpt-image/SKILL.md",
-          "size": 1324,
-          "sha256": "ce90e5bb36185ba497196736c71d045bcec4628c5999d4bd7769f940c6230f88"
-        },
-        {
-          "path": "skills/gpt-image/references/prompting.md",
-          "size": 122,
-          "sha256": "f47b0b9685dd759401f08aaa5da93112fbb1126a78ce5deb743295e3783b6b1d"
-        },
-        {
-          "path": "skills/gpt-image/references/sample-prompts.md",
-          "size": 127,
-          "sha256": "114f618d3ec7526f884fb086e89c2bddc29254e22ec3fc5afbfe8e6452b5e111"
+          "size": 1427,
+          "sha256": "60a74a71d7c956ef3d1ae88e05230438fdf0535034c00804d93e8ac1300a31e9"
         },
         {
           "path": "skills/imagegen/LICENSE.txt",
@@ -626,7 +616,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "ec489ee1bc4bd273cd1b527fe6f0a4c919e75523",
+      "ref": "5b94fc62375af6c12dc3cf5546f0ca94221a170e",
       "files": [
         {
           "path": "README.md",
@@ -690,8 +680,8 @@
         },
         {
           "path": "plugin.json",
-          "size": 23160,
-          "sha256": "67e1bd81de90f8656b72e4582c47fe6e4e02f4ec0286e4a5245d480834ba1deb"
+          "size": 23736,
+          "sha256": "4ea7a76e30d0efa455032a7788baa77246b52efafdd0e488d1d7032396847377"
         },
         {
           "path": "process.cjs",
@@ -750,7 +740,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "61e3f597b2ba4a2d9dc4c1cda6cee6c408b264a8",
+      "ref": "5b94fc62375af6c12dc3cf5546f0ca94221a170e",
       "files": [
         {
           "path": "README.md",
@@ -769,13 +759,13 @@
         },
         {
           "path": "engine/server.cjs",
-          "size": 15367,
-          "sha256": "f75015288694dfc08503b069be7a50515baec075712578632a3debdba224bd36"
+          "size": 16935,
+          "sha256": "4f9f0a8ef1deea7489744bed869f397fe0607f7afea50a3698f8701560495115"
         },
         {
           "path": "index.js",
-          "size": 83331,
-          "sha256": "f7b97ba28796d07ceb8b330bb5ca7a0a0ad5eeba9a33a3afd01cc0d688c362d0"
+          "size": 83399,
+          "sha256": "1671d1ceba76595b7f48429106a755a632a85ed3f72d46d54d14b302f40694d2"
         },
         {
           "path": "mcp.json",
@@ -794,13 +784,13 @@
         },
         {
           "path": "plugin.json",
-          "size": 24602,
-          "sha256": "2d300c89c732c6f25a5c897642e73e25ac03cb348c003d595e027df06ed0707e"
+          "size": 24533,
+          "sha256": "a79f0c6c0bf19b2575602e4f18f65f70d5cf247e192b7e1a233e3d868f9d4984"
         },
         {
           "path": "skills/stickers/SKILL.md",
-          "size": 1691,
-          "sha256": "56176933266f04c992adbc6c4f19fe47cfcfe23ab93a7bcfd8beb6f473d3ed71"
+          "size": 1722,
+          "sha256": "d24d5a1a81b3f8f0db91bb300986075af8e38bde9cdb1aa34d1ddaa11f1a9788"
         },
         {
           "path": "ui/app.js",
@@ -877,7 +867,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "ec489ee1bc4bd273cd1b527fe6f0a4c919e75523",
+      "ref": "5b94fc62375af6c12dc3cf5546f0ca94221a170e",
       "files": [
         {
           "path": "README.md",
@@ -901,8 +891,8 @@
         },
         {
           "path": "lib/context/channel-document-repository.cjs",
-          "size": 17852,
-          "sha256": "b1ee0a546c8a68d9ab35b40e91df527fb8c3c9b75166e95d75529d9563f7b23e"
+          "size": 17959,
+          "sha256": "942ee5d708eea9a9b54373e401fee9120372bf0cba65eecbdc524121409aefa5"
         },
         {
           "path": "lib/context/channel-dream-repository.cjs",
@@ -926,8 +916,8 @@
         },
         {
           "path": "lib/context/scheduled-task-repository.cjs",
-          "size": 7860,
-          "sha256": "f4c2458c6a475229ecc99f90f2c75c91d26cfa7025ea1c57b7cfb4856e2dd07f"
+          "size": 7918,
+          "sha256": "1af178c23da45b6f26560113cefede7a90755bb4cc746d2923c0c2b6461864e1"
         },
         {
           "path": "lib/context/task-activity-index.cjs",
@@ -941,8 +931,8 @@
         },
         {
           "path": "lib/features/channels/channel-document-service.cjs",
-          "size": 21838,
-          "sha256": "9d9aef32d9cad8c7b8336dfdf56d45fcd0eef911b5b885058672272a7359cfb2"
+          "size": 21872,
+          "sha256": "0cee9d410e2fa9e779f73b2f279145fc00b840d77e79b6a70bed53c0a10fb070"
         },
         {
           "path": "lib/features/channels/channel-dream-analysis.cjs",
@@ -1036,8 +1026,8 @@
         },
         {
           "path": "lib/plugins/plugin-record-codec.cjs",
-          "size": 1409,
-          "sha256": "16ecff2a10d38134b086382cc4fe40b8d2e54e6d6b56f7208a2dce93cf33e277"
+          "size": 1470,
+          "sha256": "e9b3e50b9fea763f531677a7ee04360f98e6a3c84964f5db19f5e9d349e144ae"
         },
         {
           "path": "package-lock.json",
@@ -1051,8 +1041,8 @@
         },
         {
           "path": "plugin.json",
-          "size": 15856,
-          "sha256": "6152eafaab8afe95ebc0ceefd6f7a3b836fe03e4386a61efdbc0115ec0abc6a9"
+          "size": 15971,
+          "sha256": "cb9a93351bed43fc3722a3f776f05c7e7e65ec4baad0b6b80e8349efe65483c3"
         },
         {
           "path": "process.cjs",
@@ -1377,7 +1367,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "ec489ee1bc4bd273cd1b527fe6f0a4c919e75523",
+      "ref": "5b94fc62375af6c12dc3cf5546f0ca94221a170e",
       "files": [
         {
           "path": "README.md",
@@ -1391,8 +1381,8 @@
         },
         {
           "path": "plugin.json",
-          "size": 5942,
-          "sha256": "abafc6478bca70040cb9539211b4dc8071dac34cc7ee0fb081ab779e3dffc8a7"
+          "size": 5999,
+          "sha256": "298bc7de3e1977248bb2db39ce77bd3b592bff0e3d9f8c78813d5c452af1b5ea"
         }
       ]
     },
@@ -1469,7 +1459,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "ec489ee1bc4bd273cd1b527fe6f0a4c919e75523",
+      "ref": "5b94fc62375af6c12dc3cf5546f0ca94221a170e",
       "files": [
         {
           "path": "README.md",
@@ -1483,8 +1473,8 @@
         },
         {
           "path": "plugin.json",
-          "size": 14993,
-          "sha256": "62ca3ebc95f976e71129504f8f791564dfb5e450c44269fec6e63b5da268ca77"
+          "size": 15190,
+          "sha256": "d38af5a384257094276372647e45c794359292e77f12aee249c2c128783c9eff"
         },
         {
           "path": "skills/search/SKILL.md",
@@ -1526,7 +1516,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "90c53e6e0c65ed98ac0da3de3e72bb0425bf9bba",
+      "ref": "5b94fc62375af6c12dc3cf5546f0ca94221a170e",
       "files": [
         {
           "path": "README.md",
@@ -1540,8 +1530,8 @@
         },
         {
           "path": "plugin.json",
-          "size": 6143,
-          "sha256": "c2861408eab9448ec73af13efeb18305df78ec6a897d67bb39667d676efd719f"
+          "size": 6260,
+          "sha256": "a6f2c4f3ece260892471a2762bc9975f400e880486b901670d2c83f9bdad4ce9"
         },
         {
           "path": "skills/tool-workshop/SKILL.md",
@@ -1582,7 +1572,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "6cbc67503a429029712915ac14a03ed042f0bd32",
+      "ref": "5b94fc62375af6c12dc3cf5546f0ca94221a170e",
       "files": [
         {
           "path": "README.md",
@@ -1596,8 +1586,8 @@
         },
         {
           "path": "index.js",
-          "size": 22245,
-          "sha256": "1034b06fd08922ee30b3e65fe880f484b847fc21d8057fdbd499ff21d7bb8e5e"
+          "size": 22458,
+          "sha256": "39b78b3d7270b38f540ccff1c3bd85aa676fa794e8807deb15e411889d9b70c7"
         },
         {
           "path": "mcp.json",
@@ -1606,8 +1596,8 @@
         },
         {
           "path": "plugin.json",
-          "size": 15023,
-          "sha256": "26a84948cd2f2bf1747fe704005d8e193e04850b06bdcf25d605928f2e21293c"
+          "size": 15135,
+          "sha256": "d04277d0f20df92cc7f266f3e6d890dc751f6af168504345d7e1b29aef6c5b5d"
         },
         {
           "path": "requirements-asr.txt",
@@ -1626,8 +1616,8 @@
         },
         {
           "path": "skills/watch/SKILL.md",
-          "size": 17660,
-          "sha256": "40ad934c97759471adc5d540f9ca37d2a32eb7a70567085c181bd250b38f4f94"
+          "size": 17583,
+          "sha256": "8150d1515550205b4cf0293cf09fd5ec392dd57bfbde1b6c9bd4060f5517d1b7"
         },
         {
           "path": "tools/asr.py",
@@ -1646,8 +1636,8 @@
         },
         {
           "path": "tools/common.py",
-          "size": 7870,
-          "sha256": "5050bbe5fded7a1bc8958995dbf5c93a02f12a02aad996a217571de9e0489233"
+          "size": 8467,
+          "sha256": "e252b5b1f9f7f926909b0b516f970f53150b890ffe8fe44b8dcdecd3bdae7867"
         },
         {
           "path": "tools/download.py",
