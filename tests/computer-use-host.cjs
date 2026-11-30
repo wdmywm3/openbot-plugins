@@ -167,6 +167,11 @@ async function main() {
     assert.equal(runtime.pluginToolSchemas(a).length, 7);
     assert.equal(runtime.pluginToolSchemas(context(channels[0], "202")).length, 0);
     assert.equal(runtime.pluginToolSchemas({ ...group, channelPrincipal: member }).length, 0);
+    assert.equal(runtime.pluginToolSchemas(group).length, 3);
+    await assert.rejects(invokeInGroup("open_app", { name: "OpenBot Fixture" }), /插件工具已不可用/);
+    await assert.rejects(invokeInGroup("operate", { task: "查看窗口" }), /插件工具已不可用/);
+    channels[0].config.externalEffectPolicy = { version: 1, allow: { "plugin:computer-use": { contexts: ["group:owner"] } } };
+    assert.equal(runtime.pluginToolSchemas({ ...group, channelPrincipal: member }).length, 0);
     assert.equal(runtime.pluginToolSchemas(group).length, 7);
     await assert.rejects(invoke("windows", {}, group), /当前聊天未启用此插件/);
     await assert.rejects(invoke("windows", {}, group, randomUUID(), member.messageId), /当前聊天未启用此插件/);
