@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "watch",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "description": "在线读取视频或音频，字幕优先，无字幕时本地转写；支持聊天附件、直链、本地媒体和按时间补看。",
   "extensions": {
     "com.openbot": {
@@ -20,10 +20,10 @@
         "usage": "提供视频页面即可优先在线读取；聊天附件、直链和本地视频共用一个入口，支持分镜、字幕和按时间补看。",
         "requirements": [
           "需要支持插件模型依赖的 OpenBot；安装时准备 Python、FFmpeg、视频下载及本地转写环境",
-          "角色启用 Skill 和插件的 MCP 工具；理解画面需要支持图片的模型",
+          "角色启用 Skill 和插件的 MCP 工具。读取 Watch 分镜需要支持图片的模型",
           "安装时下载约 486 MB 的语音模型；本地转写可在设置中关闭"
         ],
-        "changelog": "安装时准备本地语音模型，连续转写复用同一模型进程。"
+        "changelog": "聊天视频按需优先原生读取。Watch 提供抽帧、局部补看和字幕。"
       },
       "dependencies": {
         "python": {
@@ -168,7 +168,7 @@
         {
           "name": "watch_start",
           "export": "watch_start",
-          "description": "读取视频或音频：页面优先通过内置浏览器；字幕优先，无字幕时本地转写。支持仅读文字、附件、直链和本地文件。在线每段最多60秒，文件每段最多600秒。",
+          "description": "提取视频分镜、字幕或语音转写，支持按时间补看画面。可处理网页、聊天附件、直链和本地文件。在线每段最多60秒，文件每段最多600秒。",
           "scope": "all",
           "permission": "member",
           "effect": "write",

@@ -116,11 +116,12 @@ class ModelSetup(unittest.TestCase):
 
     def test_owner_config_and_legacy_model_are_independent_of_chat_input(self):
         with tempfile.TemporaryDirectory() as temp:
-            write_json(Path(temp) / "settings.json", {"asr_model_path": str(Path(temp) / "custom"), "local_roots": [temp]})
+            model_path = Path(temp) / "custom"
+            write_json(Path(temp) / "settings.json", {"asr_model_path": str(model_path), "local_roots": [temp]})
             jobs = Jobs(temp, owner_config={"asrBackend": "none", "asrLanguage": "zh"})
             try:
                 self.assertFalse(asr.configured(jobs.settings))
-                self.assertEqual(jobs.settings["asr_model_path"], str(Path(temp) / "custom"))
+                self.assertEqual(jobs.settings["asr_model_path"], str(model_path.resolve()))
                 self.assertEqual(jobs.info()["asr"]["state"], "disabled")
             finally: jobs.close()
 
