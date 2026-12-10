@@ -475,7 +475,7 @@
     {
       "id": "image-studio",
       "name": "画图",
-      "version": "0.6.8",
+      "version": "0.6.9",
       "description": "生成图片或动图，可用多张参考图改图，也可让角色模仿参考图中的表情和动作。",
       "category": "utility",
       "main": "index.js",
@@ -503,19 +503,19 @@
           "请先将 OpenBot 更新至支持补发旧图的版本，再更新本插件。",
           "使用 Codex 绘图前，请先在模型设置中完成登录。"
         ],
-        "changelog": "OpenAI 画图请求失败时，新版 OpenBot 的运行日志会显示服务返回的错误码和参数名。",
+        "changelog": "画表情包前优先查表情库避免重复新增；表情成品默认不自动收藏，改为核对无误或群友确认后再调用收藏工具。",
         "components": [
           "tools",
           "skills"
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "6994e14bc0260ccd6b5d12e339f8ada4d158889f",
+      "ref": "c145048df35a9854542f0fd0e9c5031f728498f9",
       "files": [
         {
           "path": "README.md",
-          "size": 9860,
-          "sha256": "c6068d465102e6b2faafd62b887194f04861ebc3ce912cd9c7fa07a2610be69c"
+          "size": 9989,
+          "sha256": "0f4953fb1479d284db4b30e2b58925fadd6c6b2e9827d07595c38419df0b6864"
         },
         {
           "path": "index.js",
@@ -524,8 +524,8 @@
         },
         {
           "path": "plugin.json",
-          "size": 27456,
-          "sha256": "46b0a9734a0294b393cd51491cfa651d857152343d1d52b4da49ddb18a4dd4cb"
+          "size": 27575,
+          "sha256": "44baad384bda7a30b20d34cd6088293e67d0382925dbb48bd123c88381775530"
         },
         {
           "path": "skills/gpt-image/LICENSE.txt",
@@ -544,8 +544,8 @@
         },
         {
           "path": "skills/imagegen/SKILL.md",
-          "size": 9498,
-          "sha256": "46f744b8be37540427b3f4e9b838b299cf314a4493ec4df6fcba4517a1bc5c3b"
+          "size": 10057,
+          "sha256": "32373c0175ec9ad8f7a55afe4d8a69fb9c307d4054272ad3f4b3387cd895a559"
         },
         {
           "path": "skills/imagegen/references/prompting.md",
@@ -564,8 +564,8 @@
         },
         {
           "path": "skills/imagegen/references/tool-use.md",
-          "size": 5290,
-          "sha256": "612b177d19309929b00e11a9213e88d89f827398f260be5c7b3c6eb370dee632"
+          "size": 5620,
+          "sha256": "5ff6ac777bde46d3d1b388ab28713e3e6bab7f563d7b7faaaa93e1f1dd0b34f9"
         },
         {
           "path": "ui/reference.css",
@@ -693,7 +693,7 @@
     {
       "id": "meme-library",
       "name": "表情包",
-      "version": "2.6.9",
+      "version": "2.6.10",
       "description": "管理聊天表情，自动识图，通过共享检索模型按语境选图。",
       "category": "entertainment",
       "main": "index.js",
@@ -729,7 +729,7 @@
           "需要宿主提供 embeddings 和 vectorIndex 接口；图片准备服务仅安装 sharp，不再安装 Transformers 或 ONNX Runtime。",
           "检索模型和下载来源统一在 OpenBot 的模型设置中管理；不可用时使用插件的 BM25 关键词索引。"
         ],
-        "changelog": "表情识图模型调用遵循模型全局 maxTokens 配置，不再传递固定小上限。",
+        "changelog": "自制表情默认不再自动收藏，改为核对无误或群友确认后再调用收藏工具（手动收藏同样保留自制表情命名与角色归属）；画表情前先查表情库去重。",
         "components": [
           "commands",
           "hooks",
@@ -740,7 +740,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "f3b6e44cb4aec6dfae4cc2234ecc252bb1f8eadb",
+      "ref": "c145048df35a9854542f0fd0e9c5031f728498f9",
       "files": [
         {
           "path": "README.md",
@@ -764,8 +764,8 @@
         },
         {
           "path": "index.js",
-          "size": 83382,
-          "sha256": "a0ffe38b2327364b8e8043154296546fb3a6d29b870d87fe6593cd69bf31a3a2"
+          "size": 84021,
+          "sha256": "afa903a80f154024dae771dc6ce541126cd0bf4f0b449d1ab882ab0f841315b7"
         },
         {
           "path": "mcp.json",
@@ -784,13 +784,13 @@
         },
         {
           "path": "plugin.json",
-          "size": 24493,
-          "sha256": "e727965a6e2c3350037677241c890ddc570d61c8aaf33ba25a1252f8ca114107"
+          "size": 24600,
+          "sha256": "acd7070e47953ffcd8eadedf6d38fc3cd40a8fe1fe1af2adedcfefdd6bddcfeb"
         },
         {
           "path": "skills/stickers/SKILL.md",
-          "size": 1722,
-          "sha256": "d24d5a1a81b3f8f0db91bb300986075af8e38bde9cdb1aa34d1ddaa11f1a9788"
+          "size": 1949,
+          "sha256": "10cb48518c601a419bbc961aec560e316bc2438c553d26c7f3be87bcc0cf94f0"
         },
         {
           "path": "ui/app.js",
@@ -809,8 +809,8 @@
         },
         {
           "path": "ui/panel.js",
-          "size": 17896,
-          "sha256": "451b755bbe8254ea5adc29aec394bed601396e695a783f10f1e10e4deeeb343a"
+          "size": 17895,
+          "sha256": "65a02bf0f44963b9df2879d57cc9362b21ede291579db998595fda6577cee5b0"
         },
         {
           "path": "ui/style.css",
