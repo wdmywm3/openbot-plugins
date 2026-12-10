@@ -827,7 +827,7 @@
     {
       "id": "memory",
       "name": "记忆 Plus",
-      "version": "2.6.19",
+      "version": "2.6.20",
       "description": "为统一记忆提供自动召回、人物画像、主题知识、常驻记忆和 Dream 整理。",
       "category": "assistant",
       "main": "index.js",
@@ -863,7 +863,7 @@
           "超大图片标记和索引失败隔离需要 OpenBot 0.1.102 或更新版本。",
           "跨聊天共享授权即时刷新需要 OpenBot 0.1.132 或更新版本。"
         ],
-        "changelog": "后台整理与复审遵循模型全局 maxTokens 配置，兼容 Markdown JSON 代码块，并区分返回为空、JSON 截断、非法 JSON 与分支失败原因。",
+        "changelog": "移除人物画像与习惯表达复审（聊天印象、口头禅、常用表情统计），保留自述画像。",
         "components": [
           "hooks",
           "tools",
@@ -872,12 +872,12 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "de31586d53e2fa7a5d3a90236eed056b63d9e810",
+      "ref": "cf291d8805d1aabe39f9737761ec15790937f681",
       "files": [
         {
           "path": "README.md",
-          "size": 15374,
-          "sha256": "98bcd130651895c2b985c9ea6b980e33c611aebba1e9f8da101af52763cadda2"
+          "size": 14720,
+          "sha256": "4e7bc7b5a5270c2bfde983568e4e1c01f8d77b7a49044e6761eb0c0b2363115e"
         },
         {
           "path": "followup-runtime.cjs",
@@ -1046,8 +1046,8 @@
         },
         {
           "path": "plugin.json",
-          "size": 17386,
-          "sha256": "d2f4cb47175c27026eb3607da48cc520e1fe910dcbcd4cf78b2ae27480f749f8"
+          "size": 17334,
+          "sha256": "74a1012a8fa98e198adfd84532ba7bd792eb6ad119cf148578b31f72b9098a54"
         },
         {
           "path": "process.cjs",
@@ -1071,8 +1071,8 @@
         },
         {
           "path": "skills/memory/SKILL.md",
-          "size": 9411,
-          "sha256": "357f104a2ca9b0d9be2d2b7a9fb842e3843d07e1dde3262f5cd38929fb2aea0f"
+          "size": 8668,
+          "sha256": "2da661d5f9f4bd2426782845887561db48ac72090150cc0d84811f41f41ee514"
         },
         {
           "path": "source-retrieval.cjs",
@@ -1086,8 +1086,8 @@
         },
         {
           "path": "storage.cjs",
-          "size": 5285,
-          "sha256": "6faf71c4ad410984665b8f9f4571f46ed70c3dcc03c948b870eabcfd9020e128"
+          "size": 4521,
+          "sha256": "8370448354fb17ff7fd5955fcbb89d00ce53c15db7bbcdbddf50962f3371d03c"
         },
         {
           "path": "ui/app.js",
@@ -1131,18 +1131,18 @@
         },
         {
           "path": "unified-checkpoints.cjs",
-          "size": 5079,
-          "sha256": "ce28ea6fdc66acbf6bc9748c249d97772fac7447428a7253911788694336e369"
+          "size": 4409,
+          "sha256": "a3764dfe6e80b65c387c9eb0bf87aafde0f2eb49e56eac3720c4b2a451c9d800"
         },
         {
           "path": "unified-dream-prompts.cjs",
-          "size": 6653,
-          "sha256": "ea70b524533010eb76b87e27548cfa35593475171282806c216656a66396efef"
+          "size": 6594,
+          "sha256": "7c2bd584b82a7c31cfc3c91c2bf2830111d0f833b63223897962b11c05a542ff"
         },
         {
           "path": "unified-dream.cjs",
-          "size": 25758,
-          "sha256": "55fe611d73b5ec96a2fa7739b93f5d7cdf54832a5fd5f7d0077cab87c2ed8e59"
+          "size": 24007,
+          "sha256": "417f0c8390e90bbb47626687b8b2167ab642f69299032e76239e73f3b41a6ff5"
         },
         {
           "path": "unified-existing.cjs",
@@ -1166,8 +1166,8 @@
         },
         {
           "path": "unified-fork-organizer.cjs",
-          "size": 20129,
-          "sha256": "d84cb429924f8d2fc9a43c31fc7d2931c7765719b734c510fb87bdfc6b272776"
+          "size": 19721,
+          "sha256": "a574de9939dba813b8cdf12cc1f4da4b766674a0589b537bdabc258418f22d87"
         },
         {
           "path": "unified-fork-retries.cjs",
@@ -1206,8 +1206,8 @@
         },
         {
           "path": "unified-organizer.cjs",
-          "size": 19393,
-          "sha256": "97ff9cfe1de9f6fd003581739775a58a3c4d52bed8be882045bbb1efbaad0519"
+          "size": 19004,
+          "sha256": "72bf12551648bcbb3b05fed958eb5c0867d3cc0e474ae8f4447160b050ddb99a"
         },
         {
           "path": "unified-peer.cjs",
@@ -1215,34 +1215,19 @@
           "sha256": "e48875dc7d1b50ee4bcc9bd81d7c2056cc302d3d66291bcef3da10cfd8145a96"
         },
         {
-          "path": "unified-profile-impressions.cjs",
-          "size": 7044,
-          "sha256": "cd1d142aa701fab05e65ecc147c6acbf1c94ea327c2a3d5a6e18acc95d53943a"
+          "path": "unified-profile-gender.cjs",
+          "size": 2883,
+          "sha256": "107ee0e8ca050c9cba8d07bcf3529bb661229787eac8e15adb761f44b9f10988"
         },
         {
           "path": "unified-profile-migration.cjs",
-          "size": 11142,
-          "sha256": "8ff988a0f690fdcb9c6105d916167b854204d860dc57a3fcc96661c72e3eda31"
-        },
-        {
-          "path": "unified-profile-observations.cjs",
-          "size": 10423,
-          "sha256": "711ce8a46f2ef6da6c63eaf2fcffc97c2d5d7e74ef6b20c98eb72a81dc132099"
+          "size": 11137,
+          "sha256": "c8033199187e85615d73dbb6c0d1aa0257ad19dd9fdce16b44659b8b6f091327"
         },
         {
           "path": "unified-profile-policy.cjs",
-          "size": 4388,
-          "sha256": "d3ebd1e8d7ff9c2808786017c53ce11d010a7d3701b6c4f4fb6fd617a78554e7"
-        },
-        {
-          "path": "unified-profile-review.cjs",
-          "size": 8738,
-          "sha256": "bba76fbccf657c1429ab178c442c221bfe2b27c4946a4b5fcf676729929373ec"
-        },
-        {
-          "path": "unified-profile-usage.cjs",
-          "size": 5791,
-          "sha256": "cdc83985af6be9206277867d10c5480375f4751df126cbf238f11671624653a8"
+          "size": 3796,
+          "sha256": "fae3cde05203b6facff089d9d8473abc8a35f095fce4fca8fb32a30fb8a8b426"
         },
         {
           "path": "unified-retention.cjs",
@@ -1266,8 +1251,8 @@
         },
         {
           "path": "unified-runtime.cjs",
-          "size": 43909,
-          "sha256": "ebf8231b28a259cc82101a00dccf1481c69f989269dee8453ec753d638b15ab8"
+          "size": 43741,
+          "sha256": "ea52be4434cc49a8c52d3c0aa8edb0274b3dfab50c8bd1ee5f3faf7a038ff486"
         },
         {
           "path": "unified-scheduling.cjs",
@@ -1333,9 +1318,9 @@
     },
     {
       "id": "personal-butler",
-      "name": "私人管家",
-      "version": "0.5.6",
-      "description": "为 QQ、微信和飞书聊天整理线索，结合既有记忆继续查证，并跟进有用发现和期限。",
+      "name": "管家",
+      "version": "0.6.0",
+      "description": "为 QQ、微信和飞书聊天整理线索，结合既有记忆继续查证，并跟进有用发现和期限；可按设置同时在群聊中记录群事项。",
       "category": "utility",
       "main": "index.js",
       "permissions": [
@@ -1363,9 +1348,9 @@
           "飞书"
         ],
         "requirements": [
-          "QQ 与飞书实例在主人私聊使用。微信 iLink 需要支持绑定聊天授权和后台任务的 OpenBot 构建。"
+          "QQ 与飞书实例在主人私聊使用，群聊功能需在设置中开启。微信 iLink 需要支持绑定聊天授权和后台任务的 OpenBot 构建。"
         ],
-        "changelog": "后台整理与跟进模型调用遵循模型全局 maxTokens 配置，不再传递固定小上限。",
+        "changelog": "新增聊天范围设置：可在群聊记录并按期提醒群事项，群与私聊事项完全隔离，默认仍只服务主人私聊。",
         "components": [
           "hooks",
           "tools",
@@ -1373,22 +1358,22 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "de31586d53e2fa7a5d3a90236eed056b63d9e810",
+      "ref": "cf291d8805d1aabe39f9737761ec15790937f681",
       "files": [
         {
           "path": "README.md",
-          "size": 4919,
-          "sha256": "d30b8833c1eef07b8811c0069337400b93fa059e5283e3c380fb45f7dd22e0c0"
+          "size": 6651,
+          "sha256": "047eae8080d8d6b5daec1dbdb0a662ee0b6390de49063d5be7f321ba0facc269"
         },
         {
           "path": "index.js",
-          "size": 112545,
-          "sha256": "ccbc3e1df64cc0eff1c5b324bc70562d6a128d7bb5c7540a644d352ebd37c65d"
+          "size": 128260,
+          "sha256": "61b103c0bde8a809e4ec2655abc08704e337f6f0cd0bc373152ffa9c65438031"
         },
         {
           "path": "plugin.json",
-          "size": 8175,
-          "sha256": "38c799a00c7ac4907226a85debab1aa211d470c2094d0eab755b148afd10c5b2"
+          "size": 9782,
+          "sha256": "969befce56e84befb325f4776bb090ad96140bdc6d96c4666a22f0d9d24f75fe"
         }
       ]
     },
