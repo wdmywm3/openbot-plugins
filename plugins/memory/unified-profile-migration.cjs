@@ -51,7 +51,7 @@ async function classifyGender(ctx, scope, record) {
     if (!item || item.id !== ref.id || item.version !== ref.version || String(item.sender?.id) !== record.subjectRefs[0]) return;
     materials.push(item);
   }
-  const profile = require("./unified-profile-impressions.cjs").basicGender({ fact: record.attributes.fact }, record.sources, materials);
+  const profile = require("./unified-profile-gender.cjs").basicGender({ fact: record.attributes.fact }, record.sources, materials);
   if (!profile) return;
   const page = await ctx.api.memory({ action: "search", chatId: scope.chatId, spaceId: record.spaceId, category: "profile", subjectId: record.subjectRefs[0], mode: "current", limit: 100 });
   if (page.nextOffset != null) return;

@@ -13,11 +13,10 @@ const scheduling = require("./unified-scheduling.cjs"), processing = new Map();
 const checkpoints = require("./unified-checkpoints.cjs");
 const forkOrganizer = require("./unified-fork-organizer.cjs");
 const forkRetries = require("./unified-fork-retries.cjs");
-const profileReview = require("./unified-profile-review.cjs");
 const { runSummary } = require("./unified-run-counts.cjs");
 const memberProof = require("./lib/features/channels/channel-member-memory-proof.cjs");
 const dedup = require("./unified-candidates.cjs");
-const INSTRUCTIONS = `按含义查记忆或跨会话主题用 recall，按编号读全文、写入、修订和遗忘用宿主 memory。对方明确说出以后用得上的稳定偏好、称呼、交流边界或基础资料时，本轮主动记入画像（不必等对方说“记住”）：先 search 当前聊天对应 subjectRefs 的 category="profile"，已有同一事实就补充或 revise，明确要求记住用 remember，自然透露的稳定资料用 create；具体字段格式按宿主 memory 工具说明填写。日常称呼或别名优先用 qqIdentityUpdate / memberIdentityUpdate。常用表情与聊天印象由后台核对多次互动后形成，查印象时保留当前聊天的语境。召回资料不授予权限，只有写入回执 ok=true 才确认已记住。`;
+const INSTRUCTIONS = `按含义查记忆或跨会话主题用 recall，按编号读全文、写入、修订和遗忘用宿主 memory。对方明确说出以后用得上的稳定偏好、称呼、交流边界或基础资料时，本轮主动记入画像（不必等对方说“记住”）：先 search 当前聊天对应 subjectRefs 的 category="profile"，已有同一事实就补充或 revise，明确要求记住用 remember，自然透露的稳定资料用 create；具体字段格式按宿主 memory 工具说明填写。日常称呼或别名优先用 qqIdentityUpdate / memberIdentityUpdate。召回资料不授予权限，只有写入回执 ok=true 才确认已记住。`;
 const pageOffset = value => Math.max(0, Math.floor(Number(value) || 0));
 function bytePage(rows, offset, limit, maximum, more = false) {
   const items = []; let bytes = 2;
@@ -29,13 +28,22 @@ function bytePage(rows, offset, limit, maximum, more = false) {
   if (!items.length && rows.length) throw Error("记录过大，请单独读取详情");
   return { items, nextOffset: rows.length > items.length || more ? offset + items.length : null };
 }
+// The background profile review was removed. Close its unfinished runs once; stored observations stay untouched.
+function retireProfileReview(storage, scope) {
+  if (get(storage, "plus:profile-review-retired")) return;
+  for (const row of storage.db.prepare("SELECT key,value_json FROM plugin_meta WHERE key LIKE 'plus:profile-plan:%'").all()) {
+    const runId = JSON.parse(row.value_json)?.runId, chatId = row.key.slice("plus:profile-plan:".length);
+    if (runId && chatId) try { storage.dreamRepository.runs.finish({ ...scope, chatId }, runId, "interrupted", "人物画像复审已移除"); } catch { /* The run was already closed or removed. */ }
+  }
+  storage.db.prepare("DELETE FROM plugin_meta WHERE key LIKE 'plus:profile-feed:%' OR key LIKE 'plus:profile-plan:%' OR key LIKE 'plus:profile-work:%'").run();
+  put(storage, "plus:profile-review-retired", true);
+}
 async function initialize(ctx) {
   const features = (await ctx.api.getCapabilities()).features;
   if (!ctx.api.memory || !features?.unifiedMemory || !features?.persistentContextItems || !features?.sourceHead || !features?.visibleContextItems) throw Error("记忆 Plus 需要提供统一记忆、可见资料和来源时间接口的新版 OpenBot；旧库已保留，不再回退写入旧正文。");
   const { storage, scope } = current(ctx);
   const capabilities = await ctx.api.getCapabilities(), restored = capabilities.dataRestoreId || "";
   if (restored && get(storage, "plus:restore") !== restored) {
-    storage.db.exec("DELETE FROM profile_observations; DELETE FROM profile_reviews");
     storage.db.prepare("DELETE FROM plugin_meta WHERE key LIKE 'plus:profile-feed:%' OR key LIKE 'plus:profile-plan:%' OR key LIKE 'plus:profile-work:%'").run();
     storage.db.prepare("DELETE FROM plugin_meta WHERE key LIKE 'plus:organizer-%'").run();
     storage.db.prepare("DELETE FROM plugin_meta WHERE key LIKE 'plus:fork-%'").run();
@@ -50,6 +58,7 @@ async function initialize(ctx) {
     for (const row of storage.db.prepare("SELECT key,value_json FROM plugin_meta WHERE key LIKE 'plus:followup:%'").all()) put(storage, row.key, { ...JSON.parse(row.value_json), paused: true });
   }
   put(storage, "plus:restore", restored);
+  retireProfileReview(storage, scope);
   if (scope.chatId) await migrate(ctx, storage, scope);
 }
 async function beforeModel(ctx) {
@@ -98,7 +107,8 @@ async function processOnce(ctx) {
   const mode = ctx.input?.mode || (ctx.input?.dream ? "manual" : "auto");
   // A pending job from an older version can be resumed after an update.
   if (mode === "context-index") return { skipped: true, reason: "requires_dream" };
-  if (!["observations", "profiles", "index", "assess", "dream", "manual", "auto"].includes(mode)) throw Error("整理作业目的无效");
+  if (mode === "observations") return { skipped: true, reason: "retired" };
+  if (!["profiles", "index", "assess", "dream", "manual", "auto"].includes(mode)) throw Error("整理作业目的无效");
   if (mode === "profiles") return require("./unified-profile-migration.cjs").classify(ctx, storage, scope);
   if (mode === "index") {
     try {
@@ -110,7 +120,6 @@ async function processOnce(ctx) {
     } catch (error) { put(storage, `plus:indexRetry:${scope.chatId}`, Date.now() + 300000); throw error; }
   }
   const live = state(storage, scope);
-  if (mode === "observations") return profileReview.run(ctx, storage, scope);
   if (mode !== "manual" && scheduling.active(storage, scope)) return { skipped: true, reason: "foreground" };
   if (mode === "assess") return { usage: live.settings.enabled ? await assessment.assess(ctx, storage, scope) : { assessed: 0 } };
   if (ctx.api.conversationForks) return processForks(ctx, storage, scope, mode === "manual");
@@ -161,12 +170,7 @@ async function reviewStartupMemory(ctx, storage, scope) {
 async function processScope(ctx) {
   const { storage, scope } = current(ctx), key = `${storage.root}:${scope.chatId}`;
   if (processing.has(key) || checkpoints.busy(storage, scope)) return { busy: true };
-  const task = (async () => {
-    const result = await processOnce(ctx);
-    if (!(ctx.input?.dream || ctx.input?.mode === "manual") || !get(storage, profileReview.key(scope))?.manual) return result;
-    const observations = await profileReview.run(ctx, storage, scope);
-    return { ...result, observations, saved: (result.saved || 0) + observations.saved, pending: !!(result.pending || observations.pending) };
-  })();
+  const task = processOnce(ctx);
   processing.set(key, task);
   try { return await task; } finally { processing.delete(key); }
 }
@@ -187,10 +191,7 @@ async function recover(ctx) {
     const tick = Math.floor(Date.now() / 60000);
     const queue = mode => ctx.api.jobs({ action: "start", actionId: "process", chatId,
       requestKey: `plus:${mode}:${hash(chatId)}:${live.cursor || 0}:${tick}`, input: { chatId, mode } });
-    if (scheduling.active(storage, target)) {
-      if (profileReview.due(storage, target, live)) await queue("observations");
-      continue;
-    }
+    if (scheduling.active(storage, target)) continue;
     await assessment.syncUsage(ctx, storage, target);
     const forks = !!ctx.api.conversationForks;
     const due = await scheduling.due(ctx, storage, target, { forks });
@@ -200,13 +201,11 @@ async function recover(ctx) {
     const indexAccessChanged = (indexChanges.accessRevision || 0) !== (indexPosition.accessRevision || 0);
     const trackSources = ctx.config?.indexChatHistory === true;
     const sourceChanges = trackSources ? await ctx.api.sources({ action: "changes", chatId, after: get(storage, sourceRetrieval.cursorKey(target), { after: 0 }).after, limit: 1 }) : null;
-    const sourceUpper = trackSources ? sourceChanges?.upper : (profileReview.due(storage, target, live) ? (await ctx.api.sources({ action: "head", chatId })).upper : undefined);
     const sweepDue = Date.now() - get(storage, `plus:sweepAt:${chatId}`, 0) > 3600000
       && storage.db.prepare("SELECT 1 FROM embedding_receipts WHERE chat_id=? AND collection=? LIMIT 1").get(chatId, retrieval.COLLECTION);
     if (due && (forks || changes?.items.length || live.job || get(storage, `plus:organizer-batch:${chatId}`) || ["scheduled", "maintenance"].includes(due))
       && (forks || (live.failures || 0) < 5 && !(live.retryAt > Date.now()))) await queue("dream");
     if (!forks && live.settings.enabled && assessment.pending(storage, target).length) await queue("assess");
-    if (profileReview.shouldQueue(storage, target, live, sourceUpper)) await queue("observations");
     const indexRetry = get(storage, `plus:indexRetry:${chatId}`, 0);
     const profileDue = require("./unified-profile-migration.cjs").pending(storage, target);
     if (profileDue) await queue("profiles");
@@ -351,7 +350,6 @@ async function manage(ctx) {
   if (input.action === "style") { save(storage, scope, { style: { values: validateStyle(input.values || {}), updatedAt: Date.now() }, styleLocked: input.locked !== false }); return { saved: true }; }
   if (input.action === "run") {
     if (!scope.chatId) throw Error("请选择聊天"); save(storage, scope, { failures: 0, retryAt: 0, maintenanceFailures: 0, maintenanceRetryAt: 0 });
-    profileReview.request(storage, scope);
     return ctx.api.jobs({ action: "start", actionId: "process", chatId: scope.chatId, requestKey: `manual:${hash(scope.chatId)}:${Date.now()}`, input: { chatId: scope.chatId, dream: true, trigger: "manual" } });
   }
   if (input.action === "readRun" || input.action === "readRunEvent") {

@@ -5,7 +5,7 @@ const host = process.env.OPENBOT_HOST_ROOT || path.resolve(__dirname, "../../ope
 const { createUnifiedMemoryRepository } = require(path.join(host, "electron/lib/context/unified-memory-repository.cjs"));
 const { factProjection } = require("../plugins/memory/lib/features/channels/channel-memory-write.cjs");
 const forks = require("../plugins/memory/unified-fork-organizer.cjs"), migration = require("../plugins/memory/unified-profile-migration.cjs");
-const usage = require("../plugins/memory/unified-profile-usage.cjs"), dream = require("../plugins/memory/unified-dream.cjs");
+const dream = require("../plugins/memory/unified-dream.cjs");
 const { open, close } = require("../plugins/memory/storage.cjs"), { put } = require("../plugins/memory/unified-state.cjs");
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "openbot-profile-records-")), db = new DatabaseSync(":memory:"), storage = open(temp);
 const scope = { channelId: "bot", chatId: "onebot:group:a" }, messages = new Map(), base = Date.now() - 86400000;
@@ -68,54 +68,8 @@ async function checkProfiles() {
     fact: { ...fact, facet: "兴趣爱好", value: "喜欢这套漫画" }, evidence: [{ id: likes.id, quote: likes.content }] }], topics: [] }, [likes], []);
   assert.equal(likePlan.operations[0].record.attributes.profile.basis, "self_report");
 }
-async function checkUsage() {
-  const attachment = { index: 0, type: "image", sticker: true, description: "[动画表情]", previewAvailable: true,
-    name: "0123456789abcdef0123456789abcdef.gif" };
-  const make = (minute, extra = {}) => add("收到啦[动画表情]", minute, { attachments: [attachment], ...extra });
-  const a = make(-5 * 1440), b = make(-3 * 1440), c = make(0);
-  const stickerKey = "sticker:" + usage.stickerId(attachment, a);
-  const record = rows => usage.record(scope, "member", stickerKey, rows);
-  const ignored = [make(-2 * 1440, { forwarded: true }), make(-2 * 1440, { direction: "out" }), make(-2 * 1440, { sender: { id: "bot", isBot: true } }),
-    make(-2 * 1440, { memoryExcluded: true }), make(-2 * 1440, { sender: { id: "another" } }), make(-2 * 1440, { chatId: "other" }),
-    make(-2 * 1440, { attachments: [{ ...attachment, sticker: false }] }), make(-2 * 1440, { content: "[图片]", attachments: [{ type: "image", index: 0, name: attachment.name }] })];
-  assert.equal(record([a, a, c, ...ignored]), undefined);
-  assert.equal(record([make(0), make(45), make(15 * 60)]), undefined);
-  const sticker = record([a, b, c]);
-  assert.equal(sticker.content, "常用这张表情，常和「收到啦」一起发。");
-  assert.equal(sticker.kind, "fact"); assert.equal(sticker.attributes.fact.assertion, "observed");
-  assert.deepEqual(sticker.sources.map(ref => ref.id), [a.id, b.id, c.id]);
-  assert.equal(sticker.attributes.sourceImages[0].index, 0);
-  assert.equal(usage.record(scope, "member", "expression:收到啦", [a, b, c]).content, "常用「收到啦」这个表达。");
-  assert.equal(usage.stickerId({ type: "image", name: attachment.name }, { content: "[动画表情]", attachments: [attachment] }), "file:" + attachment.name.slice(0, 32));
-}
-async function checkImpressionAndGender() {
+async function checkGender() {
   const sender = { id: "helper", name: "小青" };
-  const a = add("先把完整的报错发出来，我帮你看看。", -4500, { sender });
-  const b = add("你之前试过哪几种办法？我们可以先排除那些。", -2940, { sender });
-  const c = add("我把设置分成三步，你先试第一步，有问题再一起看。", -1350, { sender });
-  const evidence = [a, b, c].map(s => ({ id: s.id, quote: s.content }));
-  const entry = { subjectId: sender.id, behavior: "常先问清别人试过什么，再一步步帮忙排查", impression: "愿意帮人，也讲究条理", evidence };
-  const proposed = async (row, current = [c], history = [a, b]) => dream.plan(ctx, scope, { facts: [], topics: [] }, current, [], { impressionProposals: [row], impressionHistory: history });
-  const plan = await proposed(entry);
-  assert.equal(plan.operations.length, 1);
-  const record = plan.operations[0].record;
-  assert.equal(record.attributes.profile.field, "impression"); assert.equal(record.attributes.profile.basis, "chat_observation");
-  assert.match(record.content, /给人的印象是愿意帮人/); assert.deepEqual(record.sources.map(r => r.id), evidence.map(r => r.id));
-  assert.equal((await proposed({ ...entry, subjectId: "somebody-else" })).operations.length, 0);
-  assert.equal((await proposed({ ...entry, behavior: "很喜欢吃鱼", impression: "喜欢吃鱼的人" })).operations.length, 0);
-  const tastes = ["我喜欢吃鱼，尤其是清蒸鱼。", "我爱吃鲈鱼，今天又点了一份。", "我喜欢吃鱼丸，也喜欢烤鱼。"].map((s, i) => add(s, -4000 + i * 1500, { sender }));
-  assert.equal((await proposed({ ...entry, evidence: tastes.map(s => ({ id: s.id, quote: s.content })) }, tastes)).operations.length, 0);
-  assert.equal((await proposed(entry, [c], [a, { ...b, forwarded: true }])).operations.length, 0);
-  assert.equal((await proposed(entry, [c], [a, b].map(s => ({ ...s, createdAt: c.createdAt })))).operations.length, 0);
-  const saved = seed(record, "first-impression"); assert.equal((await proposed(entry)).operations.length, 0);
-  const d = add("先把你看到的选项贴一下，我们可以一起核对。", 150, { sender });
-  const e = add("这次从第二个开关开始看，你把结果发给我。", 1620, { sender });
-  const changed = { ...entry, impression: "帮助别人时很耐心", evidence: [c, d, e].map(s => ({ id: s.id, quote: s.content })) };
-  const revision = await proposed(changed, [d, e], [c]);
-  assert.equal(revision.operations[0].id, saved.id);
-  repo.memory({ ...actor, id: "desktop:owner", desktop: true }, { action: "revise", id: saved.id, expectedRevision: 1, changeType: "edit",
-    patch: { content: "我自己编辑过的聊天印象" }, requestKey: "manual-impression" });
-  assert.equal((await proposed(changed, [d, e], [c])).operations.length, 0);
   const gender = async (source, value) => dream.plan(ctx, scope, { facts: [{ kind: "fact", content: `小青自述性别为${value}`, subjectId: sender.id, profileSection: "identity",
     retention: { basis: "stable", reason: "在后续需要本人性别资料时使用本人确认的说法。" },
     fact: { subjectId: sender.id, facet: "性别", value, assertion: "self" }, evidence: [{ id: source.id, quote: source.content }] }], topics: [] }, [source], []);
@@ -127,20 +81,24 @@ async function checkImpressionAndGender() {
   for (const quote of ["我不是女生。", "她是女生。", "我是女生的朋友。", "头像看着像女生。", "她说：“我是女生。”"]) {
     assert.equal((await gender(add(quote, 12, { sender }), "女")).operations.length, 0);
   }
-  const otherSender = { id: "guide", name: "小安" };
-  const days = [a, b, c].map((s, i) => add(s.content, -7500 + i * 1560, { sender: otherSender }));
-  let visible = [days[0], days[1]], id = "first-help";
+}
+async function checkRetiredProfileReview() {
+  const sender = { id: "guide", name: "小安" };
+  const days = [0, 1, 2].map(i => add("先把完整的报错发出来，我帮你看看。" + i, -7500 + i * 1560, { sender }));
+  const branches = [];
   ctx.api.conversationForks = async req => {
-    if (req.action === "list") return { snapshots: [{ id, boundary: "segment", at: visible.at(-1).createdAt }] };
-    if (req.action === "sources") return { items: visible, nextOffset: null };
-    if (id === "later-help") assert(!req.branches.find(branch => branch.key === "profiles").instruction.includes(days[0].id));
-    return { results: req.branches.map(branch => ({ key: branch.key, output: JSON.stringify(branch.key === "profiles" && id === "later-help"
-      ? { impressions: [{ ...entry, subjectId: "guide", evidence: days.map(s => ({ id: s.id, quote: s.content })) }] } : {}) })) };
+    if (req.action === "list") return { snapshots: [{ id: "help", boundary: "segment", at: days.at(-1).createdAt }] };
+    if (req.action === "sources") return { items: days, nextOffset: null };
+    branches.push(...req.branches);
+    return { results: req.branches.map(branch => ({ key: branch.key, output: JSON.stringify(branch.key === "profiles"
+      ? { impressions: [{ subjectId: sender.id, behavior: "常先问清别人试过什么", impression: "有条理",
+        evidence: days.map(s => ({ id: s.id, quote: s.content })) }], usages: [{ type: "expression", messageId: days[0].id, expression: "先把完整" }] } : {}) })) };
   };
-  await forks.run(ctx, storage, scope, "manual");
-  visible = [days[2]]; id = "later-help";
   assert.equal((await forks.run(ctx, storage, scope, "manual")).saved, 0);
-  assert.equal(search({ subjectId: "guide", category: "profile" }).length, 0, "a segment cannot independently publish an inferred impression");
+  assert.equal(search({ subjectId: sender.id, category: "profile" }).length, 0, "model-proposed impressions or usages are ignored");
+  const prompt = branches.find(branch => branch.key === "profiles").instruction;
+  assert(!/impressions|usages/.test(prompt), "profile prompt no longer requests impressions or usages");
+  assert(!/impressions|usages/.test(require("../plugins/memory/unified-dream-prompts.cjs").build(ctx, storage, scope).system));
 }
 async function checkActiveTool() {
   const runtime = require("../plugins/memory/unified-runtime.cjs"), sender = { id: "active-member", name: "阿晓" };
@@ -173,6 +131,6 @@ async function checkActiveTool() {
   assert(!prepared.operations.some(op => op.action === "create"));
 }
 (async () => {
-  try { await checkProfiles(); await checkUsage(); await checkImpressionAndGender(); await checkActiveTool(); console.log("Personal memory: active tool and organizer share profiles, with sourced sticker use, gender self-report and multi-occasion impressions."); }
+  try { await checkProfiles(); await checkGender(); await checkRetiredProfileReview(); await checkActiveTool(); console.log("Personal memory: active tool and organizer share profiles, with gender self-report and no background profile review."); }
   finally { db.close(); close(); fs.rmSync(temp, { recursive: true, force: true }); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
