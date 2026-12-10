@@ -51,7 +51,7 @@ async function propose(ctx, scope, item, sources) {
     return { observedProfiles: record ? [record] : [] };
   }
   const messages = sources.map(s => ({ id: s.id, at: new Date(s.createdAt).toISOString(), text: s.content.slice(0, 480) }));
-  const result = await ctx.api.generate({ usageCategory: "memory", maxTokens: 1600, systemPrompt: PROMPT,
+  const result = await ctx.api.generate({ usageCategory: "memory", systemPrompt: PROMPT,
     prompt: JSON.stringify({ subjectId: item.subject, messages }) });
   const parsed = parseResult(result.text);
   if (!Array.isArray(parsed.impressions) || !Array.isArray(parsed.expressions)) throw Error("人物画像复审结果缺少所需字段");

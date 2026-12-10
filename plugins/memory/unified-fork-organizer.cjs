@@ -1,7 +1,7 @@
 "use strict";
 
 const { get, put, state, save, hash, readMemory } = require("./unified-state.cjs");
-const { FACT_PROMPT, REVISION_PROMPT, parseResult, validateStyle } = require("./lib/features/channels/channel-dream-analysis.cjs");
+const { FACT_PROMPT, REVISION_PROMPT, DreamOutputError, parseResult, validateStyle } = require("./lib/features/channels/channel-dream-analysis.cjs");
 const { isPrivateDreamScope } = require("./lib/features/channels/channel-dream-settings.cjs");
 const { PROFILE_STANDARD, USAGE_PROMPT } = require("./unified-profile-policy.cjs");
 const { EXTRACTION: MEMES } = require("./unified-memes.cjs");
@@ -75,8 +75,13 @@ function merge(response, materials, refs) {
     experience: { records: MAX_RECORDS },
   };
   const changes = new Set();
-  const payloads = new Map(response.results.map(item => [item.key, parseResult(item.output.trim()
-    .replace(/^```(?:json)?\s*\n([\s\S]+)\n```$/i, "$1"))]));
+  const payloads = new Map(response.results.map(item => {
+    try { return [item.key, parseResult(item.output)]; }
+    catch (error) {
+      if (error instanceof DreamOutputError) throw new DreamOutputError(`整理分支 ${item.key} 失败：${error.message}`);
+      throw error;
+    }
+  }));
   const requests = selectRequests(payloads.get("facts")?.verificationRequests, materials);
   if (requests.length) output.verificationRequests = requests;
   for (const [branch, allowed] of Object.entries(fields)) {

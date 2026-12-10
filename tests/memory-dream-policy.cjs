@@ -80,6 +80,28 @@ async function check(name, action) { await action(); passed++; console.log("Drea
       const member = prompts.build(bound, store, scope); assert.equal(member.context.relationship, "member"); assert.doesNotMatch(member.system, /宿主最近一次确认此私聊对话方为主人/);
       const group = prompts.build(bound, store, { ...scope, chatId: "onebot:group:g" }); assert.equal(group.context.chatType, "group"); assert.match(group.system, /不能把 A 的话记到 B 身上/);
     });
+    await check("parseResult 兼容 Markdown 代码块并区分具体解析失败原因", () => {
+      const { parseResult, DreamOutputError } = require("../plugins/memory/lib/features/channels/channel-dream-analysis.cjs");
+      const forkOrganizer = require("../plugins/memory/unified-fork-organizer.cjs");
+      assert.deepEqual(parseResult('{"facts":[]}'), { facts: [] });
+      assert.deepEqual(parseResult("```json\n{\"facts\":[]}\n```"), { facts: [] });
+      assert.deepEqual(parseResult("```JSON\r\n{\"facts\":[1]}\r\n```"), { facts: [1] });
+      assert.deepEqual(parseResult("```json {\"ok\":true} ```"), { ok: true });
+      assert.throws(() => parseResult(""), err => err instanceof DreamOutputError && /返回为空/.test(err.message));
+      assert.throws(() => parseResult("   \r\n  "), err => err instanceof DreamOutputError && /返回为空/.test(err.message));
+      assert.throws(() => parseResult("```json\n   \n```"), err => err instanceof DreamOutputError && /返回为空/.test(err.message));
+      assert.throws(() => parseResult('{"facts":[{"content":"未闭合'), err => err instanceof DreamOutputError && /不完整/.test(err.message));
+      assert.throws(() => parseResult("这里没有 JSON"), err => err instanceof DreamOutputError && /不是有效 JSON/.test(err.message));
+      assert.throws(() => parseResult("[1, 2, 3]"), err => err instanceof DreamOutputError && /不是 JSON 对象/.test(err.message));
+      assert.throws(() => forkOrganizer.merge({
+        results: [
+          { key: "facts", output: '{"facts":[],"topics":[]}' },
+          { key: "profiles", output: "" },
+          { key: "memes", output: '{"memes":[]}' },
+          { key: "experience", output: '{"records":[]}' },
+        ],
+      }, [], []), err => err instanceof DreamOutputError && /整理分支 profiles 失败：.*返回为空/.test(err.message));
+    });
     console.log(`Dream policy: ${passed}/${passed} passed; scoped proposal conversion and real plugin state, host API doubles.`);
   } finally { storage.close(); assert.equal(path.dirname(root), os.tmpdir()); assert(path.basename(root).startsWith("openbot-dream-policy-")); fs.rmSync(root, { recursive: true, force: true }); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

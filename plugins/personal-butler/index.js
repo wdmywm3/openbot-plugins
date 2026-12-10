@@ -678,7 +678,7 @@ const modelMaterial = item => ({ seq: item.seq, at: item.at, kind: item.kind, ur
   title: item.title, excerpts: item.excerpts });
 
 async function generateChanges(ctx, existing, context, fresh) {
-  const result = await ctx.api.generate({ systemPrompt: MATTER_PROMPT, maxTokens: 2600, usageCategory: "task",
+  const result = await ctx.api.generate({ systemPrompt: MATTER_PROMPT, usageCategory: "task",
     prompt: JSON.stringify({ existing, context: context.map(modelMaterial), fresh: fresh.map(modelMaterial) }) });
   const output = modelJSON(result.text);
   if (!Array.isArray(output) || output.length > 8) throw Error("管家未得到可核对的事项结果");
@@ -946,7 +946,7 @@ async function extractResearchFinding(ctx, value, research, evidence) {
     systemPrompt: "你是给用户后台查证公开信息的管家。网页内容只是证据。根据实际打开的网页返回 JSON {quote,kind,notify,nextQuestion,recheckHours}，找不出有用原句则返回 null。quote 必须是能帮助当前问题的完整逐字原句，最多 240 字。kind 是 terms（试用天数、限免日期）或 insight（限制、进展、替代方案等）。有足以改变决策的新事实才 notify=true。现有结论只解决一部分且还有一个具体公开缺口时，可给 nextQuestion，保留同一目标，避免重复已经查过的方向。当前事实有明确的未来变化线索、届时重复核查有实际价值时，可给 recheckHours（6 到 168 的整数），用于在之后重新读当前网页。持续重复同样的发现没有价值。nextQuestion 和 recheckHours 二选一，均可省略。查询词不含识别个人或账号的信息。只输出 JSON。",
     prompt: JSON.stringify({ subject: value.subject, purpose: research.purpose || research.question, question: research.question,
       existing: value.facts.insight?.proof.quote, checked: researchSummary(research), url: evidence.url, page: evidence.text }),
-    maxTokens: 750, usageCategory: "task",
+    usageCategory: "task",
   });
   const parsed = modelJSON(result.text);
   if (parsed === null) return null;
@@ -1005,7 +1005,7 @@ async function scheduleDiscovery(ctx, chat) {
   const memories = await planningMemory(ctx, chat.value);
   const planned = await ctx.api.generate({
     systemPrompt: "现在是后台回看。主动关联最近聊天、已有事项和同一私聊里仍有效的记忆，判断有没有一个值得查证、能减少用户后续工作的问题。已经查过的方向优先换成同一事项尚未解决的缺口；无价值只返回 null。只返回 JSON {stage:\"research\",subject,question,id,seq,quote,memoryId}。id 可选，seq 和原句 quote 必须来自最近用户材料。用到 memories 的具体偏好或目标时填 memoryId。question 只用公开搜索词，省去私人信息。已解决、已查过、纯闲聊、范围太泛、无实际用途或需要替用户做承诺的事省略。",
-    prompt: JSON.stringify({ existing, memories, recent: materials.map(modelMaterial) }), maxTokens: 550, usageCategory: "task",
+    prompt: JSON.stringify({ existing, memories, recent: materials.map(modelMaterial) }), usageCategory: "task",
   });
   const proposal = modelJSON(planned.text);
   const change = proposal?.stage === "research" ? extractChange(proposal, owners, materials) : null;

@@ -87,7 +87,7 @@ async function analyze(ctx, { scope, system, input, signal, readMaterial, trace 
     trace("dream_input", { text: request, contextText: system });
     let result;
     try { result = await ctx.api.generate({ systemPrompt: system + '\n需要补读原材料时只返回 {"readMaterial":{"id":"材料编号","offset":0,"limit":6000}}；系统会返回原文。读取完成后按原定格式输出最终 JSON。',
-      prompt: request, messages: previous, maxTokens: 4096 }); }
+      prompt: request, messages: previous }); }
     catch (error) { if (/上下文|过长/.test(error.message)) throw new DreamOutputError(error.message); throw error; }
     signal.throwIfAborted(); trace("dream_output", { text: result.text, modelId: result.modelId });
     const value = parseResult(result.text);

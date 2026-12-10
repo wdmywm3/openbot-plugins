@@ -52,12 +52,14 @@ const api = {
   memorySpace: async input => repo.memorySpace(actor(input.chatId), input),
   generate: async input => {
     assert.equal(input.usageCategory, "memory");
+    assert.equal(input.maxTokens, undefined, "profile review delegates maxTokens to the global model config");
     const { subjectId, messages } = JSON.parse(input.prompt);
     modelCalls.push(subjectId);
     assert(messages.every(m => latest.get(JSON.stringify([chat, m.id]))?.sender.id === subjectId));
     const evidence = messages.filter(m => marks.includes(m.text)).map(m => ({ id: m.id, quote: m.text }));
-    return { text: JSON.stringify({ impressions: evidence.length >= 3 ? [{ subjectId, behavior: "讨论问题时常先了解对方已经试过什么，再分步排查", impression: "耐心而有条理", evidence }] : [],
-      expressions: subjectId === "speaker" ? ["先摆摆手", "从未说过的话"] : [] }) };
+    const payload = JSON.stringify({ impressions: evidence.length >= 3 ? [{ subjectId, behavior: "讨论问题时常先了解对方已经试过什么，再分步排查", impression: "耐心而有条理", evidence }] : [],
+      expressions: subjectId === "speaker" ? ["先摆摆手", "从未说过的话"] : [] });
+    return { text: "```json\r\n" + payload + "\r\n```" };
   },
   jobs: async input => { jobs.push(input); return input.action === "list" ? { jobs: [] } : { id: input.requestKey }; },
 };

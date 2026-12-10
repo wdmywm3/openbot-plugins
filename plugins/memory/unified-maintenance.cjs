@@ -186,7 +186,7 @@ async function page(ctx, storage, scope, cycle) {
   }
   assertLive(ctx, storage, scope, cycle);
   if (review.length) {
-    const response = await ctx.api.generate({ usageCategory: "memory", maxTokens: 2600, systemPrompt: PROMPT,
+    const response = await ctx.api.generate({ usageCategory: "memory", systemPrompt: PROMPT,
       prompt: JSON.stringify({ dimension: "maintenance", records: projected, limits: retention.LIMITS }) });
     assertLive(ctx, storage, scope, cycle);
     choices.push(...decisions(parseResult(response.text), review));

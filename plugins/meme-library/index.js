@@ -245,7 +245,7 @@ async function processItem(ctx, id, config) {
     const event = await recordEvent(ctx, "recognition", id, "running", v.caption || v.name || "识图", { descriptionVersion: version });
     let answer;
     try {
-      answer = await ctx.api.generate({ prompt: PROMPT, attachments: [picture], maxTokens: 1800, ...(config.visionModelId ? { modelId: config.visionModelId } : {}) });
+      answer = await ctx.api.generate({ prompt: PROMPT, attachments: [picture], ...(config.visionModelId ? { modelId: config.visionModelId } : {}) });
       row = await updateItem(ctx, id, { ...parseAnalysis(answer.text), analysisStatus: "ready", analysisModelId: answer.modelId,
         descriptionVersion: version + 1, indexStatus: "pending", error: "" }, version);
       await finishEvent(ctx, event, row ? "completed" : "superseded", { modelId: answer.modelId, output: text(answer.text, 16000), endedAt: Date.now() });
