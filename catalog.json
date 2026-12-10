@@ -693,7 +693,7 @@
     {
       "id": "meme-library",
       "name": "表情包",
-      "version": "2.6.8",
+      "version": "2.6.9",
       "description": "管理聊天表情，自动识图，通过共享检索模型按语境选图。",
       "category": "entertainment",
       "main": "index.js",
@@ -729,7 +729,7 @@
           "需要宿主提供 embeddings 和 vectorIndex 接口；图片准备服务仅安装 sharp，不再安装 Transformers 或 ONNX Runtime。",
           "检索模型和下载来源统一在 OpenBot 的模型设置中管理；不可用时使用插件的 BM25 关键词索引。"
         ],
-        "changelog": "聊天可直接发送最贴切的表情，并用短序号选图。自动收藏当前角色的自拍表情成品，按动作命名。",
+        "changelog": "表情识图模型调用遵循模型全局 maxTokens 配置，不再传递固定小上限。",
         "components": [
           "commands",
           "hooks",
@@ -740,7 +740,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "5b94fc62375af6c12dc3cf5546f0ca94221a170e",
+      "ref": "f3b6e44cb4aec6dfae4cc2234ecc252bb1f8eadb",
       "files": [
         {
           "path": "README.md",
@@ -764,8 +764,8 @@
         },
         {
           "path": "index.js",
-          "size": 83399,
-          "sha256": "1671d1ceba76595b7f48429106a755a632a85ed3f72d46d54d14b302f40694d2"
+          "size": 83382,
+          "sha256": "a0ffe38b2327364b8e8043154296546fb3a6d29b870d87fe6593cd69bf31a3a2"
         },
         {
           "path": "mcp.json",
@@ -784,8 +784,8 @@
         },
         {
           "path": "plugin.json",
-          "size": 24533,
-          "sha256": "a79f0c6c0bf19b2575602e4f18f65f70d5cf247e192b7e1a233e3d868f9d4984"
+          "size": 24493,
+          "sha256": "e727965a6e2c3350037677241c890ddc570d61c8aaf33ba25a1252f8ca114107"
         },
         {
           "path": "skills/stickers/SKILL.md",
@@ -822,7 +822,7 @@
     {
       "id": "memory",
       "name": "记忆 Plus",
-      "version": "2.6.17",
+      "version": "2.6.18",
       "description": "为统一记忆提供自动召回、人物画像、主题知识、常驻记忆和 Dream 整理。",
       "category": "assistant",
       "main": "index.js",
@@ -858,7 +858,7 @@
           "超大图片标记和索引失败隔离需要 OpenBot 0.1.102 或更新版本。",
           "跨聊天共享授权即时刷新需要 OpenBot 0.1.132 或更新版本。"
         ],
-        "changelog": "记忆任务失败时保留原有错误码、HTTP 状态和服务返回的参数名。",
+        "changelog": "后台整理与复审遵循模型全局 maxTokens 配置，兼容 Markdown JSON 代码块，并区分返回为空、JSON 截断、非法 JSON 与分支失败原因。",
         "components": [
           "hooks",
           "tools",
@@ -867,7 +867,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "5b94fc62375af6c12dc3cf5546f0ca94221a170e",
+      "ref": "f3b6e44cb4aec6dfae4cc2234ecc252bb1f8eadb",
       "files": [
         {
           "path": "README.md",
@@ -936,8 +936,8 @@
         },
         {
           "path": "lib/features/channels/channel-dream-analysis.cjs",
-          "size": 14029,
-          "sha256": "94a1f9605eca42554b89c9ec6d337d8dbeafb4b84102bdf96ab0a4e98f864db8"
+          "size": 15153,
+          "sha256": "c770e5eae7a7226297f2e0439ba9f0d3544ffdca52fd48a4ba5f6b38ba579d8a"
         },
         {
           "path": "lib/features/channels/channel-dream-coordinator.cjs",
@@ -1041,8 +1041,8 @@
         },
         {
           "path": "plugin.json",
-          "size": 15971,
-          "sha256": "cb9a93351bed43fc3722a3f776f05c7e7e65ec4baad0b6b80e8349efe65483c3"
+          "size": 16051,
+          "sha256": "9348b86db32bc0cab5ea8e744f237b2ca9fe7116e7f8441736a630881632da6e"
         },
         {
           "path": "process.cjs",
@@ -1061,8 +1061,8 @@
         },
         {
           "path": "runtime.cjs",
-          "size": 32334,
-          "sha256": "0823f8656f2cf1e688c3344db2b07d9d75ea62b1cc1c467277c3c7fc9c9f1c5e"
+          "size": 32317,
+          "sha256": "7b865a0a26d8f47cd9eb3e6dfc6f04006879efdd77709c99878b4573807d02a4"
         },
         {
           "path": "skills/memory/SKILL.md",
@@ -1111,8 +1111,8 @@
         },
         {
           "path": "unified-assessment.cjs",
-          "size": 7939,
-          "sha256": "77ae0c338fddb800a77038ea58016724d678384a57386cb958c2e225727d30f4"
+          "size": 7922,
+          "sha256": "e6c28d5a73b3c50817b31c50c8d01060482d1115c5d8c7774edf4d62548cf74c"
         },
         {
           "path": "unified-candidates.cjs",
@@ -1161,8 +1161,8 @@
         },
         {
           "path": "unified-fork-organizer.cjs",
-          "size": 16855,
-          "sha256": "e883ef51155b109fb526eb6cd586b024046f5686091652c40736da40d1303ea2"
+          "size": 17007,
+          "sha256": "766e6ca0dd999782690b978fd88591586d65dc88b5037702a0f2ea566b78039b"
         },
         {
           "path": "unified-fork-retries.cjs",
@@ -1176,8 +1176,8 @@
         },
         {
           "path": "unified-maintenance.cjs",
-          "size": 18369,
-          "sha256": "3d75fb0e3847ec2fa49a946d2e00c9298d14862f4000fc73af917ecb21e3567a"
+          "size": 18352,
+          "sha256": "424e44d9a594020c3ddf054a50566404e92ff27d3481a758f47be5dcb53597db"
         },
         {
           "path": "unified-material-policy.cjs",
@@ -1231,8 +1231,8 @@
         },
         {
           "path": "unified-profile-review.cjs",
-          "size": 8755,
-          "sha256": "8e4c861b23dd868d8e74ea703698f8f9507a271be9bc3f16560044282691648a"
+          "size": 8738,
+          "sha256": "bba76fbccf657c1429ab178c442c221bfe2b27c4946a4b5fcf676729929373ec"
         },
         {
           "path": "unified-profile-usage.cjs",
@@ -1271,8 +1271,8 @@
         },
         {
           "path": "unified-startup-memory.cjs",
-          "size": 8674,
-          "sha256": "ba282dafb3067e02c64e33bbaa3dafa1ff1ed7f04c51d278856f108c035d688a"
+          "size": 8658,
+          "sha256": "043b969020260dd98c8f1733674b6059d6e76cdd4ca7e8048e03c1ec5192df7c"
         },
         {
           "path": "unified-state.cjs",
@@ -1329,7 +1329,7 @@
     {
       "id": "personal-butler",
       "name": "私人管家",
-      "version": "0.5.4",
+      "version": "0.5.5",
       "description": "为 QQ 和微信聊天整理线索，结合既有记忆继续查证，并跟进有用发现和期限。",
       "category": "utility",
       "main": "index.js",
@@ -1359,7 +1359,7 @@
         "requirements": [
           "QQ 实例在主人私聊使用。微信 iLink 需要支持绑定聊天授权和后台任务的 OpenBot 构建。"
         ],
-        "changelog": "网页跟进读取失败时，保留网页实际返回的 HTTP 状态。",
+        "changelog": "后台整理与跟进模型调用遵循模型全局 maxTokens 配置，不再传递固定小上限。",
         "components": [
           "hooks",
           "tools",
@@ -1367,7 +1367,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "5b94fc62375af6c12dc3cf5546f0ca94221a170e",
+      "ref": "f3b6e44cb4aec6dfae4cc2234ecc252bb1f8eadb",
       "files": [
         {
           "path": "README.md",
@@ -1376,13 +1376,13 @@
         },
         {
           "path": "index.js",
-          "size": 112554,
-          "sha256": "70989099efb7bdea688a27e00d3ff6299091420f5de07774c15d03149201f3b2"
+          "size": 112505,
+          "sha256": "861dc14125a646cda5a6429a791fe247ad7f6a1787ecaaec9a5bda8c971209a2"
         },
         {
           "path": "plugin.json",
-          "size": 5999,
-          "sha256": "298bc7de3e1977248bb2db39ce77bd3b592bff0e3d9f8c78813d5c452af1b5ea"
+          "size": 6028,
+          "sha256": "16687412b80c09083e8517bf8a6a3d1c253a82a475c2356024165dbf38162109"
         }
       ]
     },
