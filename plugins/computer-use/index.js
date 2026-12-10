@@ -2,9 +2,9 @@
 
 function ownerChat(p) {
   const privateChat = p.messageType === "private" && ["onebot:private:" + p.senderId, "qqbot:private:" + p.senderId].includes(p.chatId);
-  const groupChat = p.messageType === "group" && /^(?:onebot|qqbot):group:[^\s:]+$/.test(p.chatId);
+  const groupChat = p.messageType === "group" && /^(?:onebot|qqbot):group:[^\s:]+(?::thread:[^\s:]+)?$/.test(p.chatId);
   if (p.source !== "channel" || p.role !== "owner" || !p.senderId || !(privateChat || groupChat)) {
-    throw Error("电脑操作仅供实例主人在 QQ 私聊或群聊中使用。");
+    throw Error("电脑操作仅供实例主人在私聊或群聊中使用。");
   }
   if (groupChat && !p.messageId) throw Error("电脑操作需要主人的当前群消息。");
   return p.messageType;

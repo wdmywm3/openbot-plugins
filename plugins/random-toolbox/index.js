@@ -3,7 +3,7 @@ function integer(value, fallback, minimum, maximum) {
   return Number.isInteger(parsed) ? Math.max(minimum, Math.min(maximum, parsed)) : fallback;
 }
 
-module.exports.handle = async function handle({ command, args, principal, api, config = {} }) {
+module.exports.handle = async function handle({ command, args, principal, message, api, config = {} }) {
   if (command.name === "coin") return { text: Math.random() < 0.5 ? "正面" : "反面" };
   if (command.name === "random") {
     const numbers = String(args || "").match(/-?\d+/g)?.map(Number) || [];
@@ -25,24 +25,44 @@ module.exports.handle = async function handle({ command, args, principal, api, c
     return { text: `选择：${options[Math.floor(Math.random() * options.length)]}` };
   }
   if (config.allowPickMember === false) return { text: "当前机器人已关闭群成员抽取" };
-  const groupId = String(principal.groupId || "");
+  const groupId = String(principal?.groupId || /^(?:onebot|qqbot):group:([^:\s]+)/.exec(String(message?.chatId || ""))?.[1] || "");
   if (!groupId) return { text: "该命令只能在群聊中使用" };
-  if (!(await api.getCapabilities()).qqActions?.includes("get_group_member_list")) return { text: "当前实例无法读取群成员。" };
+  const capabilities = (await api.getCapabilities()) || {};
+  const useGeneric = typeof api.listGroupMembers === "function" && !!capabilities.groupMemberList;
+  const useQq = !useGeneric && !!capabilities.qqActions?.includes("get_group_member_list");
+  if (!useGeneric && !useQq) return { text: "当前实例无法读取群成员。" };
   const candidates = new Map();
   let cursor = "";
   for (let page = 0; page < 64; page++) {
-    const result = await api.callQq("get_group_member_list", { group_id: groupId, limit: 5000, ...(cursor ? { cursor } : {}) });
-    if (!Array.isArray(result.data) || result.truncated) return { text: "未能读取完整群成员列表，请稍后重试。" };
-    for (const member of result.data) if (member.user_id) candidates.set(member.user_id, member);
-    if (candidates.size > 5000) return { text: "未能读取完整群成员列表，请稍后重试。" };
-    cursor = result.next_cursor;
+    if (useGeneric) {
+      const result = await api.listGroupMembers(cursor ? { cursor } : {});
+      if (!Array.isArray(result?.members) || result.truncated) return { text: "未能读取完整群成员列表，请稍后重试。" };
+      for (const member of result.members) {
+        if (member?.userId) {
+          const userId = String(member.userId);
+          candidates.set(userId, { userId, name: String(member.name || userId) });
+        }
+      }
+      if (candidates.size > 5000) return { text: "未能读取完整群成员列表，请稍后重试。" };
+      cursor = result.nextCursor || "";
+    } else {
+      const result = await api.callQq("get_group_member_list", { group_id: groupId, limit: 5000, ...(cursor ? { cursor } : {}) });
+      if (!Array.isArray(result.data) || result.truncated) return { text: "未能读取完整群成员列表，请稍后重试。" };
+      for (const member of result.data) {
+        if (member.user_id) {
+          const userId = String(member.user_id);
+          candidates.set(userId, { userId, name: String(member.card || member.nickname || userId) });
+        }
+      }
+      if (candidates.size > 5000) return { text: "未能读取完整群成员列表，请稍后重试。" };
+      cursor = result.next_cursor;
+    }
     if (!cursor) break;
   }
   if (cursor) return { text: "未能读取完整群成员列表，请稍后重试。" };
   if (!candidates.size) return { text: "没有读取到群成员" };
   const selected = [...candidates.values()][Math.floor(Math.random() * candidates.size)];
-  const userId = selected.user_id;
-  const name = selected.card || selected.nickname || userId;
+  const { userId, name } = selected;
   return { segments: [
     { type: "at", data: { qq: userId } },
     { type: "text", data: { text: ` 抽中了 ${name}` } },

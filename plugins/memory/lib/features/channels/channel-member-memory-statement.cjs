@@ -37,7 +37,10 @@ function unprefixed(record, originals) {
   let body = record.content.trim();
   const subject = record.subjectRefs[0], profile = record.attributes?.profile || {}, fact = record.attributes?.fact;
   if (profile.field === "gender" && typeof profile.value === "string" && profile.value.trim()) return profile.value.trim();
-  const names = new Set([subject, `QQ ${subject}`, `群成员 QQ ${subject}`, `群成员 ${subject}`]);
+  const numericSubject = /^\d+$/.test(subject);
+  const names = new Set(numericSubject
+    ? [subject, `QQ ${subject}`, `群成员 QQ ${subject}`, `群成员 ${subject}`, `成员 ${subject}`]
+    : [subject, `成员 ${subject}`, `群成员 ${subject}`]);
   for (const row of originals) if (String(row?.sender?.id) === subject)
     for (const name of [row.sender.card, row.sender.name, row.sender.nickname]) if (typeof name === "string" && name.trim()) names.add(name.trim());
   for (const name of [...names].sort((a, b) => b.length - a.length)) {

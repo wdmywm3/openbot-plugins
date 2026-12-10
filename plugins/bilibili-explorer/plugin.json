@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "bilibili-explorer",
-  "version": "1.16.7",
+  "version": "1.16.8",
   "description": "浏览 B 站、互动与分享，管理收藏并保留阅读笔记",
   "extensions": {
     "com.openbot": {
@@ -1504,7 +1504,7 @@
         },
         {
           "name": "draft_comment",
-          "description": "以公开视频笔记和指定评论串拟稿，可附实际取得的QQ或B站图片链接；拟稿不上传，发送时上传图片。",
+          "description": "以公开视频笔记和指定评论串拟稿，可附实际取得的受支持图床 HTTPS 图片链接（B站/QQ图床）；拟稿不上传，发送时上传图片。",
           "export": "agentTool",
           "permission": "owner",
           "scope": "private",
@@ -1558,7 +1558,7 @@
                   "maxLength": 4096,
                   "pattern": "^https://"
                 },
-                "description": "实际取得且用户要求公开发送的图片链接（QQ或B站图床），支持JPEG、PNG、GIF；最多9张，每张10MiB。"
+                "description": "实际取得且用户要求公开发送的受支持图床 HTTPS 图片链接（B站或QQ图床），支持JPEG、PNG、GIF；最多9张，每张10MiB。"
               }
             },
             "required": [

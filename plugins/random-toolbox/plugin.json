@@ -1,20 +1,20 @@
 {
   "id": "random-toolbox",
   "name": "随机工具箱",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "requiredFeatures": [
-    "qqGateway",
     "pluginSettingScopes"
   ],
   "metadata": {
     "platforms": [
       "napcat",
-      "qqbot"
+      "qqbot",
+      "feishu"
     ],
     "requirements": [
-      "群成员抽取需要当前 QQ 实例有权限读取群成员列表。"
+      "群成员抽取需要当前实例有权限读取群成员列表。"
     ],
-    "changelog": "通过统一 QQ 网关读取群成员，支持读取分多页返回的列表。"
+    "changelog": "优先通过通用群成员接口读取群成员，保留 QQ 网关回退，支持读取分多页返回的列表。"
   },
   "description": "抛硬币、随机数、选项抽取和群成员抽取",
   "main": "index.js",
@@ -24,6 +24,7 @@
   ],
   "permissions": [
     "reply",
+    "group:members",
     "qq:get_group_member_list"
   ],
   "commands": [

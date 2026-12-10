@@ -17,7 +17,7 @@ description: 通过画图插件生成图片、自拍或动图，编辑参考图�
 
 需要依据已知角色、群友或特定外观作画，而手头还没有参考图时，按以下顺序逐级寻找；**若某一步所需的工具未启用、当前聊天不支持或找不到合适结果，直接跳过这一步进入下一级**，不要卡住，也不要反问用户“要不要去搜”：
 
-1. **先查群内印象与历史图（画群友、群熟人或群内常见对象时）**：若当前会话可用 `qqMemberSearch`、`memory` / `recall`、`qqHistory`、`attachment` 或 `qqSavedImages`，先查目标成员的画像印象与 QQ 头像（`qqMemberSearch` 的 `view="profile"`）或历史记录，把核实到的发型、配色、穿搭和惯用物品写进 `prompt`。若在聊天记录里找到仍可读的原图（`messageId`），可直接把 `{ messageId, index }` 传给 `draw_image` 的 `references`（成员头像预览和群珍藏链接仅作观察提取特征之用，不能直接作为 `references` 传入）。
+1. **先查群内印象与历史图（画群友、群熟人或群内常见对象时）**：若当前会话可用成员查询（如 `qqMemberSearch`）、`memory` / `recall`、聊天历史（`chatHistory` / `qqHistory`）、`attachment` 或 `qqSavedImages`，先查目标成员的画像印象、成员头像（如 `qqMemberSearch` 的 `view="profile"`）或历史记录，把核实到的发型、配色、穿搭和惯用物品写进 `prompt`。若在聊天记录里找到仍可读的原图（`messageId`），可直接把 `{ messageId, index }` 传给 `draw_image` 的 `references`（成员头像预览和群珍藏链接仅作观察提取特征之用，不能直接作为 `references` 传入）。
 2. **再找网图作参考（画特定动漫/游戏角色、实体物品、地标等且缺外观细节时）**：若当前会话可用 `search` 插件的 `web_search`（传 `resultType:"images"`）、`read_webpage`（传 `includeImages:true`）与 `prepare_reference`，先搜图并用 `prepare_reference` 取得预览，**亲自看图确认与目标相符**后，把返回的 `result.reference` 原样传给 `draw_image` 的 `references`。
 3. **直接开画**：上述工具不可用、未启用的，或找了一轮仍没有合适参考图时，直接跳过找图，按已知设定和合理构思调用 `draw_image`（不得编造自己看过不存在的参考图）。
 
@@ -54,7 +54,7 @@ description: 通过画图插件生成图片、自拍或动图，编辑参考图�
 提交后等待原任务回执。收到完成事件与预览图后，**先亲自核对生成的画面**（主体、手脚姿态、文字、人数与用户的硬性要求是否成立），不要跳过检查直接发送。
 
 - 若画面基本合格，再按原请求用 `images[].url` 交付、暂存或继续改图。表情成品默认不自动收藏；只有亲自核对无误且值得复用，或发出后得到群友/用户确认满意时，再用成品 `images[].url` 调用表情收藏工具收藏。
-- 若发现明显画崩、动作/人数明显出错或漏了硬性要求，且当前轮允许重画时：**先用 `qqReply` 跟对方简短说一句情况（例如刚才那张画崩了，再重画一次）**，随后用新的 `_requestKey` 重新调用 `draw_image`（可在 `prompt` 里针对问题修正，同一请求连续自检重画最多 1～2 次，避免反复重画）。若重画后仍受限、无合适预览或次数已够，直接说明实际结果，不掩饰瑕疵。
+- 若发现明显画崩、动作/人数明显出错或漏了硬性要求，且当前轮允许重画时：**先用当前聊天的回复工具（如 `chatReply` / `qqReply`）跟对方简短说一句情况（例如刚才那张画崩了，再重画一次）**，随后用新的 `_requestKey` 重新调用 `draw_image`（可在 `prompt` 里针对问题修正，同一请求连续自检重画最多 1～2 次，避免反复重画）。若重画后仍受限、无合适预览或次数已够，直接说明实际结果，不掩饰瑕疵。
 
 查询、取回旧图、取消及工具字段详见 `references/tool-use.md`；选择服务和模型时再读 `references/provider-controls.md`。
 

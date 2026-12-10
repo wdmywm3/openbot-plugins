@@ -1,12 +1,13 @@
 {
   "id": "content-monitor",
   "name": "内容监控",
-  "version": "1.1.4",
+  "version": "1.1.5",
   "metadata": {
     "platforms": [
       "napcat",
       "qqbot",
-      "wechat"
+      "wechat",
+      "feishu"
     ],
     "changelog": "读取 B 站动态或直播状态失败时，显示对应操作和服务返回的错误码。"
   },

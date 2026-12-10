@@ -52,7 +52,7 @@ async function execute(ctx, storage, scope) {
     // These are plugin-selected read capabilities. Missing optional tools never
     // broaden authorization; recent messages remain available without search.
     const result = await ctx.api.runAgent({ chatId: scope.chatId, prompt: task.content, tools: [],
-      optionalTools: ["qqHistory", "web_search", "web_fetch"], context: { recentMessages: 20 },
+      optionalTools: ["qqHistory", "chatHistory", "web_search", "web_fetch"], context: { recentMessages: 20 },
       taskId: `followup-${hash(JSON.stringify([task.id, task.dreamFingerprint, state.attempt])).slice(0, 48)}`, timeoutMs: 120000 });
     ctx.signal.throwIfAborted();
     const latest = currentTask(storage, scope, task);

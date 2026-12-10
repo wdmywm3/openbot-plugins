@@ -1,11 +1,12 @@
 {
   "id": "group-digest",
   "name": "群聊总结",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "metadata": {
     "platforms": [
       "napcat",
-      "qqbot"
+      "qqbot",
+      "feishu"
     ],
     "usage": "/groupsummary [关注点]：由当前聊天的 Agent 根据已有上下文总结主要话题、结论与待办。",
     "requirements": [

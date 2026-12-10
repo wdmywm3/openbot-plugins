@@ -6,7 +6,7 @@ function allowedSource(source) {
   if (source.event?.kind === "notify" && source.event?.subtype === "poke") return false;
   if (source.routeBlocked && source.routeBlocked !== "blacklisted" || ["failed", "error", "canceled", "unknown", "uncertain", "pending"].includes(source.networkStatus)) return false;
   const tool = source.provenance?.tool;
-  return source.provenance?.pluginId !== "memory" && !["memory", "qqHistory", "read_channel_history", "channel_task_activity"].includes(tool)
+  return source.provenance?.pluginId !== "memory" && !["memory", "qqHistory", "chatHistory", "read_channel_history", "channel_task_activity"].includes(tool)
     && !String(tool || "").startsWith("plugin__memory__");
 }
 async function synchronize(ctx, storage, scope, { pages = 3, readBudget = 48 } = {}) {

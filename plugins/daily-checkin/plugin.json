@@ -1,11 +1,12 @@
 {
   "id": "daily-checkin",
   "name": "每日签到",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "metadata": {
     "platforms": [
       "napcat",
-      "qqbot"
+      "qqbot",
+      "feishu"
     ],
     "requirements": [
       "需要支持 api.updateState 的 OpenBot 版本"

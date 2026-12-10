@@ -40,13 +40,13 @@ apply 仅用于用户明确要求的实际收藏修改，必须使用已查看�
 
 review(level=medium) 用于中级整理；review(level=advanced) 用于高级整理。已完成的内容评估会用于下一份分类方案，须重新 scan，再 classify。analyze 和 summary 保留为旧版按需分析入口。模型参数沿用宿主配置；插件不能另设模型输出上限。
 
-评论、点赞与私信使用小号，均只向主人私聊提供工具。用 draft_comment 按 BV、分P和意图拟稿；回复还需实际取得的 root、parent。草稿会读取公开浏览笔记与目标评论串，不读取 QQ 私聊笔记。用 emotes 查询当前账号可用评论表情，把 token 放进 draft_comment.emotes；当前不支持发送私信贴纸。主人要求发送时用 post_comment，原 draftId 重试；返回 accepted 仅表示平台接受提交。
+评论、点赞与私信使用小号，均只向主人私聊提供工具。用 draft_comment 按 BV、分P和意图拟稿；回复还需实际取得的 root、parent。草稿会读取公开浏览笔记与目标评论串，不读取私聊笔记。用 emotes 查询当前账号可用评论表情，把 token 放进 draft_comment.emotes；当前不支持发送私信贴纸。主人要求发送时用 post_comment，原 draftId 重试；返回 accepted 仅表示平台接受提交。
 
-图片评论在 draft_comment.images 中指定实际取得、且用户要求公开发送的 QQ/B站图片 HTTPS 链接，最多9张，JPEG/PNG/GIF，每张10MiB。不得编造链接、把私聊图片擅自公开或填写本地路径。拟稿不上传，post_comment 时逐张上传后随正文一起发送；失败保留原草稿继续，不改成缺图文字。工具返回的 pictures 是实际上传结果。普通图片表情包可以这样附图，原生表情仍使用 emotes。
+图片评论在 draft_comment.images 中指定实际取得、且用户要求公开发送的受支持图床 HTTPS 图片链接（B站/QQ图床），最多9张，JPEG/PNG/GIF，每张10MiB。不得编造链接、把私聊图片擅自公开或填写本地路径。拟稿不上传，post_comment 时逐张上传后随正文一起发送；失败保留原草稿继续，不改成缺图文字。工具返回的 pictures 是实际上传结果。普通图片表情包可以这样附图，原生表情仍使用 emotes。
 
 coin_video 使用 bvid、coins（1或2）和 operationId；投币按枚数受每日额度限制。triple_video 调用平台一键三连，收藏到默认收藏夹，需允许三连、点赞和投币；partial 表示仅部分完成，要分别报告 like、coin、favorite 和 coins，不重发整次三连。指定其他收藏夹继续用 favorite_video。投币、三连和收藏同样沿用 operationId，并用 interaction_status 查询；结果不明不更换编号重试。
 
-like_video、like_comment 必须明确 liked=true 或 false；评论 ID 须来自实际读取。inbox 列站内联系人，messages 读取指定 UID 的会话。hasMore 时固定 after，用 nextBefore 作为 before 继续向旧翻页，全部读完再把 next 作为新水位。send_message 发送一条纯文本私信；同一条消息或点赞沿用 operationId，以 interaction_status 核对状态。pending、unknown 都不得更换编号重新发送。私信只用于当前联系人，不带入公开评论、浏览笔记或 QQ 分享。
+like_video、like_comment 必须明确 liked=true 或 false；评论 ID 须来自实际读取。inbox 列站内联系人，messages 读取指定 UID 的会话。hasMore 时固定 after，用 nextBefore 作为 before 继续向旧翻页，全部读完再把 next 作为新水位。send_message 发送一条纯文本私信；同一条消息或点赞沿用 operationId，以 interaction_status 核对状态。pending、unknown 都不得更换编号重新发送。私信只用于当前联系人，不带入公开评论、浏览笔记或聊天分享。
 
 仅在工具入口不可用且用户需要备用操作方式时，读取 [命令说明](references/commands.md)。不要要求用户输入命令来替代已经可调用的工具。
 

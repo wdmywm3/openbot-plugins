@@ -40,8 +40,16 @@ function createTaskActivityIndex(db) {
       text(task.title || task.content || "定时任务", 100), text(run.error || run.conclusion?.summary || run.result || task.content), run.status || "running",
       run.startedAt || 0, run.endedAt || run.updatedAt || run.startedAt || 0, "", "", run.taskId, "");
   }
+  function formatChatTarget(chatId) {
+    const raw = String(chatId || "");
+    const group = /^(?:onebot|qqbot):group:([^:\s]+)(?::thread:([^:\s]+))?$/.exec(raw);
+    if (group) return group[2] ? `群 ${group[1]} · 话题 ${group[2]}` : `群 ${group[1]}`;
+    const priv = /^(?:onebot|qqbot):private:([^:\s]+)$/.exec(raw);
+    if (priv) return /^\d+$/.test(priv[1]) ? `QQ ${priv[1]}` : `私聊 ${priv[1]}`;
+    return raw;
+  }
   function dream(scope, run) {
-    const target = scope.chatId.replace(/^onebot:group:/, "群 ").replace(/^onebot:private:/, "QQ ");
+    const target = formatChatTarget(scope.chatId);
     save.run(scope.channelId, "dream", "host-dream", scope.chatId, run.id, text(`梦境整理 · ${target}`, 100),
       text(run.error || run.summary || "正在整理聊天资料"), run.status, run.createdAt, run.updatedAt,
       run.modelId || "", "", "", run.trigger || "");

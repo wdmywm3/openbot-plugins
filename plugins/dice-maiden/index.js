@@ -854,10 +854,13 @@ module.exports.handle = async function handle(ctx) {
     }
 
     if (command === "rh") {
-      const isGroup = String(ctx.message?.chatId || "").startsWith("onebot:group:");
+      const isGroup = ctx.principal?.messageType === "group" || String(ctx.message?.chatId || "").startsWith("onebot:group:");
+      let useGenericPrivate = false;
       if (isGroup) {
-        const capabilities = await ctx.api.getCapabilities();
-        if (!capabilities.groupMemberPrivateMessage || !capabilities.qqActions?.includes("send_private_msg")) {
+        const capabilities = (await ctx.api.getCapabilities()) || {};
+        useGenericPrivate = typeof ctx.api.sendPrivateMessage === "function" && !!capabilities.groupMemberPrivateMessage;
+        const useQqPrivate = !useGenericPrivate && !!capabilities.groupMemberPrivateMessage && !!capabilities.qqActions?.includes("send_private_msg");
+        if (!useGenericPrivate && !useQqPrivate) {
           return response(config, "当前实例无法从群聊向成员发起私聊，请在与机器人的私聊中使用暗骰。");
         }
       }
@@ -867,9 +870,17 @@ module.exports.handle = async function handle(ctx) {
       const senderId = String(ctx.principal?.senderId || ctx.message?.sender?.id || "");
       if (isGroup) {
         if (!senderId) throw new Error("无法识别暗骰用户");
+        const segments = [{ type: "text", data: { text: `暗骰结果：${result.text}` } }];
         try {
-          const delivery = await ctx.api.callQq("send_private_msg", { user_id: senderId, message: [{ type: "text", data: { text: `暗骰结果：${result.text}` } }] });
-          if (delivery?.data?.message_id) return response(config, "暗骰结果已私聊发送");
+          if (useGenericPrivate) {
+            const delivery = await ctx.api.sendPrivateMessage(senderId, segments);
+            if (delivery?.status === "ok" && (delivery?.messageId || delivery?.messageIds?.length || delivery?.data?.message_id)) {
+              return response(config, "暗骰结果已私聊发送");
+            }
+          } else {
+            const delivery = await ctx.api.callQq("send_private_msg", { user_id: senderId, message: segments });
+            if (delivery?.data?.message_id) return response(config, "暗骰结果已私聊发送");
+          }
         } catch {
           // Provider errors can include the original message, which is private.
         }

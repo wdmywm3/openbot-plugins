@@ -72,7 +72,7 @@ function createMemoryWriter({ repository, documents = null, readSource, contains
       }
       const oldFact = activeFact(old), subjectId = fact?.subjectId || old.subjectId || old.createdByUserId;
       const originalSpeaker = event => ["in", "inbound"].includes(event.direction) && !event.sender?.isBot
-        && (!event.source || ["chat", "qq", "onebot", "qqbot"].includes(event.source));
+        && (!event.source || ["chat", "qq", "onebot", "qqbot", "feishu", "wechat"].includes(event.source));
       const evidenceFrom = sender => proof.some(item => {
         const source = sources.get(item.id);
         return originalSpeaker(source) && String(source.sender?.id || source.senderId || "") === sender;

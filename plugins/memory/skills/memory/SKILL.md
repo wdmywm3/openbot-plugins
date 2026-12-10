@@ -15,7 +15,7 @@ description: 使用宿主统一记忆保存、查询和追溯事实、偏好、�
 
 人物画像以实例、聊天和成员 ID 共同定位。同一成员在不同群、私聊的画像各自保存，不自动同步或用一处资料补全另一处。画像条目使用 category="profile"，kind 仍区分 fact/preference，subjectRefs 只填当前成员 ID；字段放在宿主 memory 的 record/patch 中。事件事实、一次性行为、事项进展另存普通记忆，不加入 profile 分类。只通过来源关联它们，不复制事件全文到画像，也不另外生成一份自由总结。
 
-在 QQ 聊天里，需要某人的画像或人物印象时调用 qqMemberSearch，传 view="profile" 和成员 ID 或称呼。同名时先确定 subjectId。第一页包含 QQ 头像，续页沿用 subjectId、snapshot、at 和 nextOffset。日常称呼直接使用群消息自动提供的常用称呼和别名。外号指代不清或缺少 @ 对象的准确 ID 时才用默认文字查询。单独看头像时用 view="avatar"。头像由本地缓存提供，avatar.stale 为 true 时，cachedAt 是这张图上次成功取得的时间。整理记忆时不用取图，也不根据头像推断个人特征。要核对画像条目的原话，按条目 ID 调用 memory 的 read。没有画像查询工具的聊天仍可用 memory 的 search，传 category="profile" 和 subjectId。
+在支持成员查询的聊天（QQ、飞书等）里，需要某人的画像或人物印象时调用当前渠道的成员查询工具（如 qqMemberSearch 或 memberSearch），传 view="profile" 和成员 ID 或称呼。同名时先确定 subjectId。第一页可能包含成员头像，续页沿用 subjectId、snapshot、at 和 nextOffset。日常称呼直接使用群消息自动提供的常用称呼和别名，更新称呼或别名优先用 qqIdentityUpdate / memberIdentityUpdate。外号指代不清或缺少 @ 对象的准确 ID 时才用默认文字查询。单独看头像时用 view="avatar"。头像由本地缓存提供，avatar.stale 为 true 时，cachedAt 是这张图上次成功取得的时间。整理记忆时不用取图，也不根据头像推断个人特征。要核对画像条目的原话，按条目 ID 调用 memory 的 read。没有画像查询工具的聊天仍可用 memory 的 search，传 category="profile" 和 subjectId；查聊天历史时按当前渠道使用 qqHistory 或 chatHistory。
 
 可以从本人实际发言归纳常用的表情图、文字表情和有辨识度的惯用表达。整理时通过 usages 提供原消息中的实例，由程序按当前聊天和成员持续累计近 90 天的证据。至少三个场合，每次相隔满一天，才写入使用习惯或聊天印象。使用习惯的 basis 为 observed_use，kind 为 fact。保留可核对的原消息，只说明常怎样发。对某张图、角色或作品的喜爱仍需有本人表达该偏好的原话。
 

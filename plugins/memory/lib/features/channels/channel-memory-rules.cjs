@@ -6,7 +6,7 @@ const { digest, sourceMetadata } = require("./channel-memory-write.cjs");
 function preferredAddress(scope, event) {
   if (!isPrivateDreamScope(scope) || !event?.id || !event.sender?.id || event.sender.isBot
     || !["in", "inbound"].includes(event.direction) || event.deleted || event.routeBlocked
-    || event.source && !["chat", "qq", "onebot", "qqbot"].includes(event.source)) return null;
+    || event.source && !["chat", "qq", "onebot", "qqbot", "feishu", "wechat"].includes(event.source)) return null;
   const text = String(event.content || "").trim();
   // One entire explicit statement only. Questions, quotes, reported speech,
   // temporary conditions and compound statements are left for the model.

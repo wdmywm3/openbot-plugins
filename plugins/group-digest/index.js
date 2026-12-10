@@ -3,7 +3,7 @@ module.exports.handle = async function handle({ args, config = {} }) {
   return {
     agent: {
       content: focus ? `请总结近期群聊，重点关注：${focus}` : "请总结近期群聊。",
-      prompt: "输出适合直接发回 QQ 群的简洁中文，不展示思维过程。",
+      prompt: "输出适合直接发回群聊的简洁中文，不展示思维过程。",
       replyToSource: true
     }
   };

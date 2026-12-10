@@ -1,7 +1,7 @@
 "use strict";
 const { hash } = require("../../context/channel-dream-repository.cjs");
 const { isPrivateDreamScope } = require("./channel-dream-settings.cjs");
-const READ_TOOLS = /^(?:qqHistory|web_fetch|web_search|mcp__anysearch__(?:search|batch_search|extract|get_sub_domains))$/;
+const READ_TOOLS = /^(?:qqHistory|chatHistory|web_fetch|web_search|mcp__anysearch__(?:search|batch_search|extract|get_sub_domains))$/;
 function createDreamFollowups({ repository, tasks, manage, now = Date.now }) {
   function* allFollowups(scope) {
     let cursor = "";
@@ -50,7 +50,7 @@ function createDreamFollowups({ repository, tasks, manage, now = Date.now }) {
         const saved = await manage({ action: "save", ...(task ? { id: task.id } : {}), channelId: scope.channelId, chatId: scope.chatId,
           title: current.title.slice(0, 100), kind: "agent", timeoutMinutes: 5, tools, requestKey: `dream:${current.id}`,
           schedule: { type: "once", at: dueAt, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
-          content: `这是梦境安排的私聊复查。只读取资料，不能执行外部写操作。先用 qqHistory 核对本聊天最近情况及下列原材料；必要时查公开来源。\n`
+          content: `这是梦境安排的私聊复查。只读取资料，不能执行外部写操作。先用 qqHistory 或 chatHistory 核对本聊天最近情况及下列原材料；必要时查公开来源。\n`
             + `事项可能已完成、已取消或不再相关；这种情况提交 task_result，data.reply 为空字符串。没有有用变化时保持安静。值得告知时按角色风格在 data.reply 填写一条简短消息，由宿主投递，不声称用户已经购买、采用或看过。\n`
             + `<reference-data>\n${JSON.stringify({ id: current.id, title: current.title, content: current.content, sourceIds: current.sourceIds, noteRefs: current.noteRefs })}\n</reference-data>` },
           { ...context, dreamRecord: { id: current.id, fingerprint } });
