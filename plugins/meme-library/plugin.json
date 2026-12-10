@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "meme-library",
-  "version": "2.6.9",
+  "version": "2.6.10",
   "description": "管理聊天表情，自动识图，通过共享检索模型按语境选图。",
   "extensions": {
     "com.openbot": {
@@ -857,7 +857,7 @@
         ]
       },
       "metadata": {
-        "changelog": "表情识图模型调用遵循模型全局 maxTokens 配置，不再传递固定小上限。",
+        "changelog": "自制表情默认不再自动收藏，改为核对无误或群友确认后再调用收藏工具（手动收藏同样保留自制表情命名与角色归属）；画表情前先查表情库去重。",
         "requirements": [
           "请先安装 OpenBot 0.1.109 或更新版本，再更新本插件。",
           "OpenBot 的受管 Node.js 24 环境；Windows x64 已验证，CPU 推理，无需 Python 或 CUDA。",

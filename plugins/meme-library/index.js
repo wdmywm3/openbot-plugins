@@ -19,7 +19,7 @@ function compactDescriptions(value) {
   };
 }
 const legacyDescriptions = () => Object.fromEntries(FIELDS.filter(key => !ANALYSIS_FIELDS.includes(key)).map(key => [key, SCALARS.has(key) ? "" : []]));
-const DEFAULTS = { frequency: 50, cooldownSeconds: 60, autoCollect: false, collectGenerated: true, visionModelId: "", retrievalModelId: "" };
+const DEFAULTS = { frequency: 50, cooldownSeconds: 60, autoCollect: false, collectGenerated: false, visionModelId: "", retrievalModelId: "" };
 const text = (v, n = 1000) => typeof v === "string" ? v.trim().slice(0, n) : "";
 const strings = (v, n = 30) => [...new Set((Array.isArray(v) ? v : []).map(x => text(x, 256)).filter(Boolean))].slice(0, n);
 // Request IDs are names, not authentication tokens. Host job fingerprints still
@@ -464,6 +464,13 @@ module.exports.importFiles = async ctx => {
   }
   return { imported: refs.length };
 };
+function generatedStickerOptions(ctx, asset, publication) {
+  if (!isGeneratedRoleSticker(ctx, publication)) return undefined;
+  const role = publication.metadata.roleProfileId;
+  const title = text(publication.metadata.stickerName, 24);
+  const label = /[\x00-\x1f\x7f<>:"/\\|?*]/.test(title) ? "" : title;
+  return { name: `自制表情：${label || asset.sha256.slice(0, 8)}`, scope: { roleProfileId: role, profileIds: [role] } };
+}
 module.exports.collect = async ctx => {
   const messageId = text(ctx.input?.messageId, 200);
   const url = text(ctx.input?.url, 1000);
@@ -476,8 +483,9 @@ module.exports.collect = async ctx => {
       throw error;
     });
   if (asset.available === false) return { collected: false, skipped: true, reason: asset.reason };
+  const generated = url ? generatedStickerOptions(ctx, asset, asset.publication) : undefined;
   const saved = await ingest(ctx, asset.ref, { type: asset.publication?.metadata?.generated ? "generated" : "chat", chatId: ctx.message.chatId,
-    ...(url ? { url, pluginId: asset.publication?.pluginId } : { messageId }), automatic: ctx.input?.automatic === true });
+    ...(url ? { url, pluginId: asset.publication?.pluginId } : { messageId }), automatic: ctx.input?.automatic === true }, generated);
   return { collected: true, id: saved.key, processing: saved.value.indexStatus !== "ready" };
 };
 module.exports.collectPublished = async ctx => {
@@ -487,12 +495,8 @@ module.exports.collectPublished = async ctx => {
   const asset = await ctx.api.assets({ action: "fromPublished", url });
   ctx.signal.throwIfAborted();
   if (!(await settings(ctx)).collectGenerated) return { skipped: true };
-  const role = publication.metadata.roleProfileId;
-  const title = text(publication.metadata.stickerName, 24);
-  const label = /[\x00-\x1f\x7f<>:"/\\|?*]/.test(title) ? "" : title;
-  const name = `自制表情：${label || asset.sha256.slice(0, 8)}`;
   const saved = await ingest(ctx, asset.ref, { type: "generated", chatId: ctx.message.chatId, url,
-    pluginId: publication.pluginId, automatic: true }, { name, scope: { roleProfileId: role, profileIds: [role] } }, false);
+    pluginId: publication.pluginId, automatic: true }, generatedStickerOptions(ctx, asset, publication), false);
   let value = saved.value;
   if (!value.deleted && (value.analysisStatus !== "ready" || value.indexStatus !== "ready")) {
     // Collection already runs as a job. Process this item within that job.
@@ -1084,11 +1088,14 @@ module.exports.beforeModel = async ctx => {
   const systemPromptAppend = [
     '表情可用时，每条独立回复在提交 qqReply 前必须先调用 plugin__meme-library__stickers 搜索一次。',
     '拿到候选后，有贴合这次回应的就选最贴切的一张，在本次 qqReply 里直接发。看语气和指向，同样贴切时优先专属角色表情。日常聊天也可以主动发。图能表达完整回应时只发图，需要文字时同一条回复带图。候选都不贴切时用文字。',
+    '准备画表情包前也先搜索表情库；若已有相同动作、情绪或含义的现成表情且用户未要求重画，直接发送现成表情，不再新增重画。',
     '随手配图照常提交，频率和冷却由插件处理。',
     '带 number 的候选用 <image src="openbot-asset://plugin-media/s/SEARCH/NUMBER"/>，将 SEARCH 和 NUMBER 换成本次 searchId 和候选 number。可填字表情先用 action=render，传 searchId、候选编号（number 或旧版 id）和 text，再用返回的 url。候选已给 url 时可直接用。',
   ].join("\n");
   const availability = await hasVisible(ctx) ? "当前角色和聊天有可用表情。" : "当前角色和聊天没有可用表情。";
-  const collection = collectGenerated ? "画自己的表情包成品发出后自动收藏。" : "自制表情自动收藏已关闭。";
+  const collection = collectGenerated
+    ? "自制表情自动收藏已开启（当前角色自拍表情成品发出后会自动收藏）。"
+    : "自制表情不会自动收藏；画完表情后先核对画面无误，或等群友/用户确认满意后，再调用 action=collect（传成品 url）收藏。";
   return { systemPromptAppend, contextItems: [{ key: "availability", content: `${availability}${collection}` }] };
 };
 async function hasVisible(ctx) {

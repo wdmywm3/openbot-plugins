@@ -49,11 +49,11 @@ description: 通过画图插件生成图片、自拍或动图，编辑参考图�
 
 直接调用 draw_image 传入 mode、创作正文 prompt 及本张所需的参数，按需附简短的 _title 和稳定的 _requestKey。一次生成一张，群聊本轮有多条请求时用 _messageId 分别关联真实的原消息。同一条消息的多张参考使用相同的 messageId，按附件顺序填写从 0 起的 index。同一请求重试沿用原 _requestKey。
 
-画自己的聊天表情用 `mode:"selfie"` 和 `purpose:"sticker"`，成品填写 `stickerName`。画其他角色的表情用 `mode:"image"`。用途和成品交付见 [工具参数](references/tool-use.md)。
+画表情包（`purpose:"sticker"`）前，若当前会话可用表情库检索工具（如 `plugin__meme-library__stickers` 的 `action="search"`），**先检索表情库确认是否已有相同动作、情绪或含义的现成表情**：已有合适现成表情且用户未明确要求新画或重画时，直接发送现成表情，不再调用 `draw_image` 新增。画自己的聊天表情用 `mode:"selfie"` 和 `purpose:"sticker"`，成品填写 `stickerName`；画其他角色的表情用 `mode:"image"`。用途和成品交付见 [工具参数](references/tool-use.md)。
 
 提交后等待原任务回执。收到完成事件与预览图后，**先亲自核对生成的画面**（主体、手脚姿态、文字、人数与用户的硬性要求是否成立），不要跳过检查直接发送。
 
-- 若画面基本合格，再按原请求用 `images[].url` 交付、暂存或继续改图。
+- 若画面基本合格，再按原请求用 `images[].url` 交付、暂存或继续改图。表情成品默认不自动收藏；只有亲自核对无误且值得复用，或发出后得到群友/用户确认满意时，再用成品 `images[].url` 调用表情收藏工具收藏。
 - 若发现明显画崩、动作/人数明显出错或漏了硬性要求，且当前轮允许重画时：**先用 `qqReply` 跟对方简短说一句情况（例如刚才那张画崩了，再重画一次）**，随后用新的 `_requestKey` 重新调用 `draw_image`（可在 `prompt` 里针对问题修正，同一请求连续自检重画最多 1～2 次，避免反复重画）。若重画后仍受限、无合适预览或次数已够，直接说明实际结果，不掩饰瑕疵。
 
 查询、取回旧图、取消及工具字段详见 `references/tool-use.md`；选择服务和模型时再读 `references/provider-controls.md`。

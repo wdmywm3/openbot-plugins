@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "image-studio",
-  "version": "0.6.8",
+  "version": "0.6.9",
   "description": "生成图片或动图，可用多张参考图改图，也可让角色模仿参考图中的表情和动作。",
   "extensions": {
     "com.openbot": {
@@ -489,16 +489,16 @@
                   "image",
                   "sticker"
                 ],
-                "description": "用于聊天反应时选 sticker，静态图和动图均可。用途不明确时用默认值 image。"
+                "description": "用于聊天反应时选 sticker（先查表情库是否已有相同现成表情，有则直接发不重复画），静态图和动图均可。用途不明确时用默认值 image。"
               },
               "stickerName": {
                 "type": "string",
                 "maxLength": 24,
-                "description": "画自己的表情包成品时填写一个简短的动作或情绪，如「哈气」，用于收藏命名。"
+                "description": "画自己的表情包成品时填写一个简短的动作或情绪，如「哈气」，用于后续确认收藏时命名。"
               },
               "draft": {
                 "type": "boolean",
-                "description": "改稿中间版或试验版本设为 true，不自动收藏。默认 false 表示本次交付的成品。"
+                "description": "改稿中间版或试验版本设为 true。默认 false 表示本次交付的成品。"
               }
             },
             "required": [
@@ -868,7 +868,7 @@
           "请先将 OpenBot 更新至支持补发旧图的版本，再更新本插件。",
           "使用 Codex 绘图前，请先在模型设置中完成登录。"
         ],
-        "changelog": "OpenAI 画图请求失败时，新版 OpenBot 的运行日志会显示服务返回的错误码和参数名。"
+        "changelog": "画表情包前优先查表情库避免重复新增；表情成品默认不自动收藏，改为核对无误或群友确认后再调用收藏工具。"
       }
     }
   }

@@ -207,6 +207,16 @@ async function main() {
   } });
   collection.assets.get("chat").mimeType = "image/gif";
   const sentGenerated = { status: "sent", sentSegments: [{ type: "image", data: { file: generatedUrl } }] };
+  await plugin.afterSend({ ...collection.ctx, hook: { result: sentGenerated } });
+  assert.equal(collection.jobs.length, 0, "generated stickers are not auto-collected by default");
+  const explicitCollected = await plugin.collect({ ...collection.ctx, input: { url: generatedUrl } });
+  assert.equal(explicitCollected.collected, true, "explicit collection works after review or confirmation");
+  assert.equal(collection.get("b").value.name, "自制表情：哈气");
+  assert.equal(collection.get("b").value.roleProfileId, "p");
+  assert.equal(collection.get("b").value.chatMode, "include");
+  collection.records.delete("items:" + "b".repeat(64));
+  collection.jobs.length = 0;
+  collection.records.set("settings:default", { value: { collectGenerated: true } });
   await plugin.afterSend({ ...collection.ctx, hook: { result: { ...sentGenerated, status: "failed" } } });
   assert.equal(collection.jobs.length, 0, "failed sends do not collect generated media");
   await plugin.afterSend({ ...collection.ctx, hook: { result: sentGenerated } });
@@ -253,6 +263,7 @@ async function main() {
     "automatic receipts never resurrect a manually deleted sticker");
   const removal = fixture();
   removal.publications.set(generatedUrl, { ref: "chat", pluginId: "drawing", metadata: ownSticker });
+  removal.records.set("settings:default", { value: { collectGenerated: true } });
   await plugin.collectPublished({ ...removal.ctx, input: { url: generatedUrl } });
   assert.match(removal.get("b").value.name, /^自制表情：/);
   await plugin.importFiles({ ...removal.ctx, input: { refs: ["import"] } });

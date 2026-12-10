@@ -307,17 +307,19 @@ async function main() {
     await runtime.notifyPluginHook(channel, context.channelPrincipal.chatId, "afterSend", { result: {
       status: "sent", sentSegments: [{ type: "image", data: { file: published.url } }],
     } }, context.channelPrincipal);
-    let collectionJob;
+    const defaultGeneratedPage = await runtime.runPluginAction(channel, plugin, action("list"), { source: "generated" });
+    assert.equal(defaultGeneratedPage.jobs.some(job => job.action === "collectPublished"), false,
+      "generated stickers are not auto-collected unless explicitly enabled");
+    const explicitCollect = await waitTool({ action: "collect", url: published.url });
+    assert.equal(explicitCollect.collected, true);
+    let collectedRecord;
     for (let n = 0; n < 500; n++) {
-      const generatedPage = await runtime.runPluginAction(channel, plugin, action("list"), { source: "generated" });
-      collectionJob = generatedPage.jobs.find(job => job.action === "collectPublished");
-      if (collectionJob && !["queued", "running"].includes(collectionJob.status)) break;
+      collectedRecord = await runtime.runPluginAction(channel, plugin, action("detail"), { id: original.sha256 });
+      if (collectedRecord.analysisStatus === "ready" && collectedRecord.indexStatus === "ready") break;
       await wait(20);
     }
-    assert.equal(collectionJob?.status, "completed", JSON.stringify(collectionJob));
-    const collectedRecord = await runtime.runPluginAction(channel, plugin, action("detail"), { id: original.sha256 });
-    assert.equal(collectedRecord.analysisStatus, "ready", "the automatic collection job recognizes the generated sticker");
-    assert.equal(collectedRecord.indexStatus, "ready", "the automatic collection job indexes the generated sticker");
+    assert.equal(collectedRecord.analysisStatus, "ready", "explicit collection recognizes the generated sticker");
+    assert.equal(collectedRecord.indexStatus, "ready", "explicit collection indexes the generated sticker");
     assert.equal(generated, recognizedBeforeCollection + 1);
     assert.equal(collectedRecord.source.pluginId, producer.id);
     assert.equal(collectedRecord.name, "自制表情：哈气");
