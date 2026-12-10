@@ -1,11 +1,11 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "personal-butler",
-  "version": "0.5.6",
-  "description": "为 QQ、微信和飞书聊天整理线索，结合既有记忆继续查证，并跟进有用发现和期限。",
+  "version": "0.6.0",
+  "description": "为 QQ、微信和飞书聊天整理线索，结合既有记忆继续查证，并跟进有用发现和期限；可按设置同时在群聊中记录群事项。",
   "extensions": {
     "com.openbot": {
-      "displayName": "私人管家",
+      "displayName": "管家",
       "category": "utility",
       "metadata": {
         "platforms": [
@@ -14,9 +14,9 @@
           "飞书"
         ],
         "requirements": [
-          "QQ 与飞书实例在主人私聊使用。微信 iLink 需要支持绑定聊天授权和后台任务的 OpenBot 构建。"
+          "QQ 与飞书实例在主人私聊使用，群聊功能需在设置中开启。微信 iLink 需要支持绑定聊天授权和后台任务的 OpenBot 构建。"
         ],
-        "changelog": "后台整理与跟进模型调用遵循模型全局 maxTokens 配置，不再传递固定小上限。"
+        "changelog": "新增聊天范围与私群隔离设置：可在群聊记录并按期提醒群事项，默认仍只服务主人私聊。"
       },
       "apiVersion": 1,
       "main": "index.js",
@@ -76,10 +76,10 @@
           "name": "butler",
           "export": "butler",
           "permission": "owner",
-          "scope": "private",
+          "scope": "all",
           "effect": "write",
           "mutating": true,
-          "description": "查看、停止或续办主人私聊中的事项。note 提交值得后续查证的公开问题，resume 用主人新补充恢复原事项。create 跟进公开 HTTPS 网页，append 追加条件，remember 保存明确确认的长期偏好。learn 仅在主人明确要求总结技能、且有两个不同回合的明确成功回执时提交文字草稿。",
+          "description": "查看、停止或续办聊天中的事项。note 提交值得后续查证的公开问题，resume 用主人新补充恢复原事项。create 跟进公开 HTTPS 网页，append 追加条件，remember 保存明确确认的长期偏好。learn 仅在主人明确要求总结技能、且有两个不同回合的明确成功回执时提交文字草稿。设置开启群聊后，主人可在群里用 note、create、list、get、append、stop 记录和管理本群事项。",
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
@@ -252,14 +252,84 @@
               }
             }
           }
+        },
+        {
+          "id": "group-remind",
+          "kind": "job",
+          "export": "groupRemind",
+          "permission": "owner",
+          "restartable": true,
+          "timeoutMs": 60000,
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false
+          }
         }
       ],
       "ui": {
         "version": 1,
-        "sections": [],
+        "sections": [
+          {
+            "id": "scope",
+            "title": "聊天范围",
+            "fields": [
+              "chatScope",
+              "isolation",
+              "groupAutoReview"
+            ],
+            "widgets": []
+          }
+        ],
         "chatAudiences": [
-          "private:owner"
+          "private:owner",
+          "group:owner",
+          "group:member"
         ]
+      },
+      "configSchema": {
+        "type": "object",
+        "properties": {
+          "chatScope": {
+            "type": "string",
+            "title": "管家服务的聊天",
+            "enum": [
+              "private",
+              "group",
+              "all"
+            ],
+            "ui": {
+              "enumLabels": [
+                "仅主人私聊",
+                "仅群聊",
+                "私聊和群聊"
+              ]
+            },
+            "default": "private",
+            "scope": "instance"
+          },
+          "isolation": {
+            "type": "string",
+            "title": "私聊与群聊事项",
+            "enum": [
+              "isolated",
+              "linked"
+            ],
+            "ui": {
+              "enumLabels": [
+                "完全隔离",
+                "本人事项互通（只在本人私聊可见）"
+              ]
+            },
+            "default": "isolated",
+            "scope": "instance"
+          },
+          "groupAutoReview": {
+            "type": "boolean",
+            "title": "自动识别群里明确的期限（每群每天最多 5 次模型调用）",
+            "default": false,
+            "scope": "instance"
+          }
+        }
       }
     }
   }

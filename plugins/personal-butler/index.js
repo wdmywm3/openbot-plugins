@@ -50,6 +50,22 @@ function sameBinding(value, caps) {
 }
 const privateOwnerPrincipal = p => p.source === "channel" && p.role === "owner" && p.messageType === "private"
   && !!p.senderId && !!p.channelId && !!p.chatId;
+const groupPrincipal = p => p.source === "channel" && p.messageType === "group" && !!p.senderId && !!p.channelId
+  && typeof p.chatId === "string" && /:group:/.test(p.chatId);
+
+// Settings decide which chats the butler serves. Missing or unknown values keep
+// the original behaviour: the owner's private chat only, with no group ledger.
+const CHAT_SCOPES = new Set(["private", "group", "all"]);
+const ISOLATIONS = new Set(["isolated", "linked"]);
+async function settings(ctx) {
+  let raw = ctx.config;
+  try { if (ctx.api.getConfig) raw = await ctx.api.getConfig(); } catch (error) { ctx.signal?.throwIfAborted(); }
+  raw = raw && typeof raw === "object" ? raw : {};
+  return { chatScope: CHAT_SCOPES.has(raw.chatScope) ? raw.chatScope : "private",
+    isolation: ISOLATIONS.has(raw.isolation) ? raw.isolation : "isolated", groupAutoReview: raw.groupAutoReview === true };
+}
+const privateEnabled = config => config.chatScope !== "group";
+const groupEnabled = config => config.chatScope !== "private";
 
 function owner(ctx) {
   const p = ctx.principal || {};
@@ -72,7 +88,9 @@ async function original(ctx, p) {
 
 module.exports.observe = async ctx => {
   const p = ctx.principal || {}, messageId = ctx.hook?.message?.id;
-  if (!messageId || !privateOwnerPrincipal(p)) return;
+  if (!messageId) return;
+  if (groupPrincipal(p)) return observeGroup(ctx, p, messageId);
+  if (!privateOwnerPrincipal(p) || !privateEnabled(await settings(ctx))) return;
   const caps = await ctx.api.getCapabilities();
   if (!caps.conversationBinding?.privateOwner || !caps.conversationBinding.account) return;
   const previous = await chatRow(ctx);
@@ -100,6 +118,7 @@ module.exports.observeProgress = async ctx => {
   const p = ctx.principal || {}, hook = ctx.hook || {};
   if (!privateOwnerPrincipal(p) || hook.pluginId === "personal-butler") return;
   if (hook.type === "taskFinished" && hook.status !== "completed") return;
+  if (!privateEnabled(await settings(ctx))) return;
   const row = await chatRow(ctx);
   if (row && sameBinding(row.value, await ctx.api.getCapabilities())) await requestLiveReview(ctx, row);
 };
@@ -1516,9 +1535,18 @@ async function change(ctx, input, p, caps) {
 }
 
 module.exports.butler = async ctx => {
-  const p = owner(ctx), input = ctx.input || {};
+  const p0 = ctx.principal || {}, input = ctx.input || {};
+  const config = await settings(ctx);
+  if (groupPrincipal(p0)) {
+    if (!groupEnabled(config)) throw Error("当前设置未在群聊启用管家。");
+    if (p0.role !== "owner") throw Error("群聊中仅主人可以使用管家。");
+    return groupButler(ctx, input, p0, await ctx.api.getCapabilities());
+  }
+  if (privateOwnerPrincipal(p0) && !privateEnabled(config)) throw Error("当前设置未在私聊启用管家。");
+  const p = owner(ctx);
   const caps = await ctx.api.getCapabilities();
   if (!caps.conversationBinding?.privateOwner) throw Error("当前聊天未获准使用私人管家。");
+  if (typeof input.id === "string" && input.id.startsWith(GROUP_PREFIX)) return linkedGroupMatter(ctx, input, p, config);
   if (input.action === "create") return create(ctx, input, p, caps);
   if (input.action === "note") return noteForResearch(ctx, input, p, caps);
   if (input.action === "learn") return proposeWorkflow(ctx, input, p);
@@ -1541,7 +1569,8 @@ module.exports.butler = async ctx => {
     const chat = await chatRow(ctx);
     const matters = chat && sameBinding(chat.value, caps) ? await mattersInChat(ctx, chat.value.trackingId, { where: { open: true } }) : { records: [] };
     const active = matters.records.filter(row => row.value.state !== "candidate");
-    return { watches: records.map(description), matters: await Promise.all(active.map(row => currentDescription(ctx, row, p.senderId))), more: !!nextCursor };
+    return { watches: records.map(description), matters: await Promise.all(active.map(row => currentDescription(ctx, row, p.senderId))), more: !!nextCursor,
+      ...(config.isolation === "linked" && groupEnabled(config) ? { groupMatters: await linkedGroupMatters(ctx, p) } : {}) };
   }
   if (input.action !== "get") throw Error("请选择有效的管家操作。");
   const row = await read(ctx, input.id);
@@ -1554,6 +1583,9 @@ module.exports.butler = async ctx => {
 
 module.exports.poll = async ctx => {
   const caps = await ctx.api.getCapabilities();
+  const config = await settings(ctx);
+  if (groupEnabled(config)) await pollGroups(ctx, caps);
+  if (!privateEnabled(config)) return;
   await pollMatters(ctx, caps);
   const cursor = await ctx.api.getState("pollCursor", "channel");
   const page = await ctx.api.database({ ...DATA, action: "query", limit: 8, where: { state: "watching" }, cursor: cursor || undefined });
@@ -1696,4 +1728,226 @@ module.exports.check = async ctx => {
       failedChecks, checkedAt: time, round: input.round + 1, dueAt: time + CHECK_INTERVAL * 2 ** (failedChecks - 1) });
     return { state: "retry" };
   }
+};
+
+// ---------------------------------------------------------------------------
+// Group ledger. Rows live in their own collections, keyed by the host chatId and
+// carrying the host senderId of whoever raised them. Private-chat collections
+// (watches, matter-chats, matters) are never read or written from here, and the
+// group code never reads them, so the two ledgers cannot mix in either direction.
+// Everything below is deterministic; the only optional model call is
+// reviewGroupMessage, which is off unless groupAutoReview is enabled.
+// ---------------------------------------------------------------------------
+const GROUP_MATTERS = { ...DATA, collection: "group-matters" };
+const GROUP_CHATS = { ...DATA, collection: "group-chats" };
+const GROUP_PREFIX = "gm-";
+const GROUP_OPEN_LIMIT = 30;
+const GROUP_NOTE_LIMIT = 12;
+const GROUP_REVIEW_DAILY = 5;
+const GROUP_KEEP = 90 * DAY;
+const GROUP_DEADLINE = /截止|到期|最晚|最后一天|期限|\b(?:due|deadline|expires?)\b/i;
+const GROUP_STOP = /停止|取消|不用.{0,12}(跟进|关注|提醒)|别.{0,12}(跟进|关注|提醒)|\b(stop|cancel)\b/i;
+const GROUP_PROMPT = `你为一个群聊记录群里明确定下的事项。输入是一条群消息。只有消息明确说出一件需要在某个日期前完成的事时才提取。只返回 JSON：{"subject":"事项名称，不超过 40 字，取自原文"}；不是明确事项时返回 {"subject":null}。`;
+
+const hashText = value => {
+  let hash = 2166136261;
+  for (const char of value) hash = Math.imul(hash ^ char.codePointAt(0), 16777619) >>> 0;
+  return hash.toString(36);
+};
+const groupRow = async (ctx, key) => (await ctx.api.database({ ...GROUP_MATTERS, action: "get", key })).record;
+const groupWrite = async (ctx, row, key, value) =>
+  (await ctx.api.database({ ...GROUP_MATTERS, action: "put", key, expectedRevision: row?.revision || 0, value })).record;
+const inGroup = (row, p) => !!row && row.value.chatId === p.chatId;
+
+function groupLedgerView(row) {
+  const { subject, state, deadlineAt, remindAt, reminderDone, quote, url, notes, notice, chatId } = row.value;
+  return { id: row.key, subject, state, chatId, deadlineAt: deadlineAt || undefined, reminderAt: remindAt && !reminderDone ? remindAt : undefined,
+    quote, url: url || undefined, notes: (notes || []).slice(-3).map(note => ({ at: note.at, text: note.text })), noticeId: notice?.eventId };
+}
+
+async function openGroupMatters(ctx, chatId) {
+  const { records, nextCursor } = await ctx.api.database({ ...GROUP_MATTERS, action: "query", limit: GROUP_OPEN_LIMIT,
+    where: { chatId, state: "open" } });
+  return { records: records.filter(row => row.value.chatId === chatId), more: !!nextCursor };
+}
+
+async function observeGroup(ctx, p, messageId) {
+  const config = await settings(ctx);
+  if (!groupEnabled(config)) return;
+  const caps = await ctx.api.getCapabilities();
+  const restoreId = caps.dataRestoreId || "";
+  const known = (await ctx.api.database({ ...GROUP_CHATS, action: "get", key: p.chatId })).record;
+  if (!known || known.value.restoreId !== restoreId) {
+    try {
+      await ctx.api.database({ ...GROUP_CHATS, action: "put", key: p.chatId, expectedRevision: known?.revision || 0,
+        value: { chatId: p.chatId, restoreId, firstSeenAt: known?.value.firstSeenAt || Date.now() } });
+    } catch (error) { ctx.signal.throwIfAborted(); }
+  }
+  if (config.groupAutoReview) await reviewGroupMessage(ctx, p, messageId);
+}
+
+// Bounded model use: only a message that states an absolute date with an explicit
+// deadline word reaches the model, at most GROUP_REVIEW_DAILY times a day per group.
+async function reviewGroupMessage(ctx, p, messageId) {
+  const item = await source(ctx, messageId);
+  if (item?.direction !== "in" || item.sender?.id !== p.senderId || item.sender?.isBot || item.deleted || item.routeBlocked
+    || item.memoryExcluded || typeof item.content !== "string" || SECRET.test(item.content)) return;
+  const quote = item.content.slice(0, 240), deadlineAt = statedDate(quote, true), now = Date.now();
+  if (!deadlineAt || deadlineAt <= now || deadlineAt > now + 366 * DAY || !GROUP_DEADLINE.test(quote) || INTENTION.test(quote)) return;
+  const day = localDateString(now);
+  let allowed = false;
+  await ctx.api.updateState("groupReviewBudget", value => {
+    const current = value?.day === day ? value : { day, count: 0 };
+    allowed = current.count < GROUP_REVIEW_DAILY;
+    return allowed ? { day, count: current.count + 1 } : current;
+  });
+  if (!allowed) return;
+  const result = await ctx.api.generate({ systemPrompt: GROUP_PROMPT, usageCategory: "task", prompt: JSON.stringify({ message: quote }) });
+  const subject = trim(modelJSON(result.text)?.subject);
+  if (!subject || subject.length > 80 || !subjectKey(quote).includes(subjectKey(subject)) || SECRET.test(subject)) return;
+  await recordGroupMatter(ctx, p, item, { subject, quote, deadlineAt, origin: "auto" });
+}
+
+async function recordGroupMatter(ctx, p, item, { subject, quote, deadlineAt = 0, url = "", note = "", origin = "tool" }) {
+  const caps = await ctx.api.getCapabilities(), restoreId = caps.dataRestoreId || "", now = Date.now();
+  const when = deadlineAt > now ? deadlineAt : 0;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const { records, more } = await openGroupMatters(ctx, p.chatId);
+    const existing = records.find(row => subjectKey(row.value.subject) === subjectKey(subject));
+    if (!existing && (more || records.length >= GROUP_OPEN_LIMIT)) throw Error("本群已记录的事项达到上限，请先停止一些已完成的事项。");
+    const previous = existing?.value;
+    const notes = [...(previous?.notes || []), ...(note || previous ? [{ at: now, by: p.senderId, text: (note || quote).slice(0, 300), id: item.id }] : [])].slice(-GROUP_NOTE_LIMIT);
+    const deadline = when || previous?.deadlineAt || 0;
+    const changedDeadline = !!when && when !== previous?.deadlineAt;
+    const value = { ...(previous || {}), chatId: p.chatId, channelId: p.channelId, createdBy: previous?.createdBy || p.senderId, restoreId,
+      subject: previous?.subject || subject, state: "open", quote: previous?.quote || quote, url: url || previous?.url || "",
+      source: previous?.source || { id: item.id, version: item.version, seq: item.seq }, notes, origin: previous?.origin || origin,
+      createdAt: previous?.createdAt || now, updatedAt: now, deadlineAt: deadline,
+      remindAt: changedDeadline ? Math.max(when - DAY, now) : previous?.remindAt || (deadline ? Math.max(deadline - DAY, now) : 0),
+      reminderDone: changedDeadline ? false : previous?.reminderDone || false,
+      notice: changedDeadline ? null : previous?.notice || null, noticeRound: previous?.noticeRound || 0,
+      expiresAt: deadline ? deadline + DAY : now + GROUP_KEEP };
+    const key = existing?.key || `${GROUP_PREFIX}${hashText(p.chatId)}-${item.seq}-${hashText(subjectKey(subject))}`;
+    if (changedDeadline && previous?.notice?.eventId) await cancelNotice(ctx, previous.notice);
+    try { return await groupWrite(ctx, existing || await groupRow(ctx, key), key, value); }
+    catch (error) { ctx.signal.throwIfAborted(); if (attempt) throw error; }
+  }
+}
+
+async function groupButler(ctx, input, p, caps) {
+  const restoreId = caps.dataRestoreId || "";
+  if (input.action === "list") {
+    const { records, more } = await openGroupMatters(ctx, p.chatId);
+    return { matters: records.filter(row => row.value.restoreId === restoreId).map(groupLedgerView), more };
+  }
+  if (input.action === "note" || input.action === "create") {
+    const item = await original(ctx, p);
+    if (item.memoryExcluded || SECRET.test(item.content)) throw Error("请用新消息重新说明要记录的事项。");
+    const url = input.action === "create" ? trim(input.url) : "";
+    const links = item.content.match(/https:\/\/[^\s<>"'，。；！？）]+/gu) || [];
+    if (url && (url.length > 1500 || !links.includes(url))) throw Error("请在当前消息里提供一条完整的公开 HTTPS 链接。");
+    const quote = trim(input.quote) || (input.action === "create" ? excerpt(input.condition, item) : "");
+    if (!quote) throw Error("请用当前用户消息里的原话说明要记录的内容。");
+    excerpt(quote, item);
+    const subject = trim(input.subject) || (url ? url.split("/")[2] : "");
+    if (!subjectKey(subject) || subject.length > 80 || SECRET.test(subject)) throw Error("请给出不超过 80 字的事项名称。");
+    const deadlineAt = GROUP_DEADLINE.test(quote) ? statedDate(quote, true) : 0;
+    const row = await recordGroupMatter(ctx, p, item, { subject, quote: quote.slice(0, 240), deadlineAt, url });
+    return groupLedgerView(row);
+  }
+  if (!["get", "append", "stop"].includes(input.action)) throw Error("群聊中可以记录、查看、补充或停止事项。");
+  const row = typeof input.id === "string" && input.id.startsWith(GROUP_PREFIX) ? await groupRow(ctx, input.id) : null;
+  if (!inGroup(row, p)) throw Error("当前群聊找不到这项事项。");
+  if (input.action === "get") return { ...groupLedgerView(row), notice: row.value.notice?.eventId
+    ? await ctx.api.getConversationEvent({ id: row.value.notice.eventId, includeReplies: true }) : undefined };
+  const item = await original(ctx, p);
+  if (input.action === "stop") {
+    if (item.memoryExcluded || !GROUP_STOP.test(item.content)) throw Error("请在当前消息里明确要求停止这项事项。");
+    if (row.value.state !== "open") return groupLedgerView(row);
+    if (row.value.notice?.eventId) await cancelNotice(ctx, row.value.notice);
+    return groupLedgerView(await groupWrite(ctx, row, row.key, { ...row.value, state: "stopped", notice: null, updatedAt: Date.now() }));
+  }
+  if (row.value.state !== "open") throw Error("这项事项已结束。");
+  const text = excerpt(input.condition, item);
+  const when = GROUP_DEADLINE.test(text) ? statedDate(text, true) : 0, now = Date.now();
+  const changed = when > now && when !== row.value.deadlineAt;
+  if (changed && row.value.notice?.eventId) await cancelNotice(ctx, row.value.notice);
+  return groupLedgerView(await groupWrite(ctx, row, row.key, { ...row.value, updatedAt: now,
+    notes: [...(row.value.notes || []), { at: now, by: p.senderId, text: text.slice(0, 300), id: item.id }].slice(-GROUP_NOTE_LIMIT),
+    ...(changed ? { deadlineAt: when, remindAt: Math.max(when - DAY, now), reminderDone: false, notice: null, expiresAt: when + DAY } : {}) }));
+}
+
+// Private view of the sender's own group items. Rows are selected by the true host
+// sender id and instance; another person's rows can never match, and nothing from
+// a private chat is ever copied into the group ledger.
+async function linkedGroupMatters(ctx, p) {
+  const { records } = await ctx.api.database({ ...GROUP_MATTERS, action: "query", limit: 20, where: { createdBy: p.senderId, state: "open" } });
+  return records.filter(row => row.value.createdBy === p.senderId && row.value.channelId === p.channelId).map(groupLedgerView);
+}
+
+async function linkedGroupMatter(ctx, input, p, config) {
+  const row = await groupRow(ctx, input.id);
+  if (config.isolation !== "linked" || !groupEnabled(config) || input.action !== "get" || !row
+    || row.value.createdBy !== p.senderId || row.value.channelId !== p.channelId) throw Error("当前聊天找不到这项跟进。");
+  return groupLedgerView(row);
+}
+
+async function pollGroups(ctx, caps) {
+  const running = await ctx.api.getState("groupJob", "channel");
+  if (running) {
+    try {
+      const job = await ctx.api.jobs({ action: "status", chatId: running.chatId, id: running.id });
+      if (["queued", "running"].includes(job.status)) return;
+    } catch (error) { ctx.signal.throwIfAborted(); }
+    await ctx.api.setState("groupJob", null, "channel");
+  }
+  const cursor = await ctx.api.getState("groupPollCursor", "channel");
+  const page = await ctx.api.database({ ...GROUP_MATTERS, action: "query", limit: 16, where: { state: "open" }, cursor: cursor || undefined });
+  const now = Date.now();
+  for (const row of page.records) {
+    const v = row.value;
+    if (v.restoreId !== (caps.dataRestoreId || "")) continue;
+    const reminder = v.remindAt > 0 && !v.reminderDone && v.remindAt <= now && !v.notice?.eventId;
+    if (!reminder && !(v.expiresAt > 0 && v.expiresAt <= now)) continue;
+    try {
+      let job = await ctx.api.jobs({ action: "start", actionId: "group-remind", chatId: v.chatId, requestKey: `group:${row.key}:${row.revision}`, input: {} });
+      if (job.status === "interrupted") job = await ctx.api.jobs({ action: "resume", chatId: v.chatId, id: job.id });
+      if (["queued", "running"].includes(job.status)) {
+        await ctx.api.setState("groupJob", { id: job.id, chatId: v.chatId }, "channel");
+        break;
+      }
+    } catch (error) {
+      ctx.signal.throwIfAborted();
+      if (error.code !== "PLUGIN_DISABLED") await ctx.api.log("群事项提醒暂缓", { error: error.code || "retry" });
+    }
+  }
+  await ctx.api.setState("groupPollCursor", page.nextCursor || "", "channel");
+}
+
+// Delivers due reminders into the group where the item was recorded. No model call.
+module.exports.groupRemind = async ctx => {
+  const p = ctx.principal || {}, config = await settings(ctx);
+  if (!groupEnabled(config) || typeof p.chatId !== "string" || !/:group:/.test(p.chatId)) return { state: "paused" };
+  const caps = await ctx.api.getCapabilities(), restoreId = caps.dataRestoreId || "", now = Date.now();
+  const { records } = await openGroupMatters(ctx, p.chatId);
+  let sent = 0;
+  for (const row of records) {
+    ctx.signal.throwIfAborted();
+    const v = row.value;
+    if (v.restoreId !== restoreId) continue;
+    if (v.expiresAt > 0 && v.expiresAt <= now) {
+      await groupWrite(ctx, row, row.key, { ...v, state: "expired", updatedAt: now });
+      continue;
+    }
+    if (!(v.remindAt > 0) || v.reminderDone || v.remindAt > now || v.notice?.eventId || sent >= 4) continue;
+    const round = (v.noticeRound || 0) + 1, id = `${row.key}:${round}`;
+    const text = JSON.stringify({ task: "本群事项提醒", subject: v.subject, ...(v.deadlineAt ? { endsAt: new Date(v.deadlineAt).toISOString(), localDate: localDateString(v.deadlineAt) } : {}),
+      quote: v.quote, instruction: "这是本群记录的事项。用一两句话提醒群里，事项已完成或已无关时保持安静。" });
+    const receipt = await ctx.api.publishConversationEvent({ id, kind: "notice", delivery: "flush", text,
+      expiresAt: Math.min(v.expiresAt || now + DAY, now + DAY) });
+    if (!receipt?.id) throw Error("群事项提醒尚未投递");
+    await groupWrite(ctx, row, row.key, { ...v, noticeRound: round, notice: { id, eventId: receipt.id, at: now }, reminderDone: true, updatedAt: now });
+    sent++;
+  }
+  return { state: "current", sent };
 };

@@ -67,7 +67,8 @@ async function until(fn, predicate, message) {
     let proposals = () => [], idleProposal = () => null, transferredReviews = 0, skillDraft;
     let researchFinding = input => ({ quote: researchedPages.get(input.url) || "", kind: "insight", notify: /导出/.test(input.page) });
     const researchedPages = new Map();
-    const searches = [];
+    const searches = [], groupModelCalls = [];
+    let groupSubject = () => null;
     const makeId = prefix => prefix + "-" + (++seq);
     const scope = { channelId: channel.id, chatId };
     let delivered, wake, wakeCount = 0;
@@ -124,6 +125,10 @@ async function until(fn, predicate, message) {
         return { outcome: "completed", status: "completed", data: { meaningfulChange: false } };
       },
       generatePluginModel: async ({ chatId: target, request }) => {
+        if (target.includes(":group:")) {
+          groupModelCalls.push({ target, request });
+          return { text: JSON.stringify({ subject: groupSubject(JSON.parse(request.prompt).message) }) };
+        }
         assert.equal(target, chatId, "only the bound owner chat enters the model");
         const input = JSON.parse(request.prompt);
         if (input.page) return { text: JSON.stringify(researchFinding(input)) };
@@ -198,7 +203,7 @@ async function until(fn, predicate, message) {
     const member = message("请帮我跟进", { sender: "other", chat: "onebot:private:other" });
     const group = message("请帮我跟进", { chat: "onebot:group:other", type: "group" });
     assert.equal(runtime.pluginToolSchemas(member).length, 0);
-    assert.equal(runtime.pluginToolSchemas(group).length, 0);
+    assert.equal(runtime.pluginToolSchemas(group).filter(schema => schema.function.name === tool).length, wechat ? 0 : 1, "the owner is offered the tool in a group; the default settings reject it inside");
     const user = message(`帮我跟进 ${url}`);
     assert(runtime.pluginToolSchemas(user).some(schema => schema.function.name === tool));
     await invoke({ action: "create", url: url + "?other" }, user, "failed");
@@ -796,6 +801,118 @@ async function until(fn, predicate, message) {
     }, row => row.value.state === "completed", "the transferred one-time review did not complete");
     assert.equal(transferredReviews, 1);
     assert.equal((await matter("检查服务状态")).value.notice, null, "a review without a meaningful change stays quiet");
+    if (!wechat) {
+      // ---- Group scope and private/group isolation ----
+      const peer = "654321", member = "777777";
+      channel.config.ownerUsers.push(peer);
+      const groupA = "onebot:group:5001", groupB = "onebot:group:5002";
+      const peerPrivate = `onebot:private:${peer}`;
+      const setConfig = patch => { plugin.config = { ...(plugin.config || {}), ...patch }; };
+      const groupMsg = (text, chat = groupA, sender = senderId) => message(text, { chat, type: "group", sender });
+      const groupRows = async () => (await db({ action: "query", collection: "group-matters", limit: 50 })).records;
+      const groupSeen = async chat => (await db({ action: "get", collection: "group-chats", key: chat })).record;
+      const privateList = async (sender, chat) => (await invoke({ action: "list" }, message("看看我的跟进", { sender, chat }))).result;
+      const groupList = async (chat, sender = senderId) => (await invoke({ action: "list" }, groupMsg("看看本群事项", chat, sender))).result;
+      const today = localDay => `${localDay.getFullYear()}-${String(localDay.getMonth() + 1).padStart(2, "0")}-${String(localDay.getDate()).padStart(2, "0")}`;
+      const dueToday = today(new Date());
+      const soon = days => today(new Date(Date.now() + days * 86400000));
+      const privateSubjects = (await matters()).map(row => row.value.subject);
+      assert(privateSubjects.length > 0, "the owner already holds private matters");
+
+      // Default settings keep the group untouched.
+      const groupToolSchemas = source => runtime.pluginToolSchemas(source).filter(schema => schema.function.name === tool);
+      assert.equal(groupToolSchemas(groupMsg("本群事项")).length > 0, true, "an owner can see the tool in a group (static manifest audience)");
+      assert.equal(groupToolSchemas(groupMsg("本群事项", groupA, member)).length, 0, "a plain group member never sees the tool");
+      await invoke({ action: "list" }, groupMsg("看看本群事项"), "failed");
+      await observe(groupMsg("本群报名材料截止 " + dueToday));
+      assert.equal(await groupSeen(groupA), null, "default settings do not record groups");
+      assert.equal((await groupRows()).length, 0);
+
+      // Group only: private chat is switched off, the group is served.
+      setConfig({ chatScope: "group" });
+      await invoke({ action: "list" }, message("看看我的跟进"), "failed");
+      await observe(groupMsg("本群报名材料截止 " + dueToday));
+      assert((await groupSeen(groupA)).value.chatId === groupA);
+      await assert.rejects(invoke({ action: "note", subject: "报名材料", quote: "报名材料截止 " + dueToday }, groupMsg("报名材料截止 " + dueToday, groupA, member)),
+        /插件工具已不可用/, "a plain group member cannot call the tool");
+      const noteText = `报名材料截止 ${dueToday}，请大家别忘了`;
+      const recorded = (await invoke({ action: "note", subject: "报名材料", quote: `报名材料截止 ${dueToday}` }, groupMsg(noteText))).result;
+      assert.match(recorded.id, /^gm-/);
+      assert.equal(recorded.chatId, groupA);
+      assert(recorded.deadlineAt > Date.now());
+      await invoke({ action: "note", subject: "报名材料", quote: "没有说过的话" }, groupMsg(noteText), "failed");
+      assert.equal((await groupList(groupA)).matters.length, 1);
+      assert.equal((await groupList(groupB)).matters.length, 0, "a group never lists another group's items");
+      await invoke({ action: "get", id: recorded.id }, groupMsg("查看这项", groupB), "failed");
+      await invoke({ action: "stop", id: recorded.id }, groupMsg("停止这项事项", groupB), "failed");
+      await invoke({ action: "remember", preference: "x" }, groupMsg("请记住 x"), "failed");
+
+      // Reminders go to the group they were raised in and use no model call.
+      const callsBeforeReminder = modelCalls, noticesBeforeReminder = watchNotices;
+      await runtime.runPluginPoll(channel, plugin);
+      const reminded = await until(async () => (await groupRows())[0], row => !!row.value.notice?.eventId, "the group reminder was not delivered");
+      const reminder = storage.conversationEventRepository.get(reminded.value.notice.eventId);
+      assert.equal(reminder.chatId, groupA);
+      assert.equal(watchNotices - noticesBeforeReminder, 1);
+      assert.equal(modelCalls, callsBeforeReminder);
+      for (const subject of privateSubjects) assert(!reminder.text.includes(subject), "a group reminder carries no private subject");
+      await runtime.runPluginPoll(channel, plugin);
+      await delay(100);
+      assert.equal(watchNotices - noticesBeforeReminder, 1, "a delivered reminder is not repeated");
+      const appended = (await invoke({ action: "append", id: recorded.id, condition: "补充：需要带身份证" }, groupMsg("补充：需要带身份证"))).result;
+      assert.equal(appended.notes.at(-1).text, "补充：需要带身份证");
+
+      // Isolated (default): nothing from the group reaches a private chat, in either direction.
+      setConfig({ chatScope: "all", isolation: "isolated" });
+      const isolated = await privateList(senderId, chatId);
+      assert.equal(isolated.groupMatters, undefined);
+      assert.equal(JSON.stringify(isolated).includes("报名材料"), false);
+      await invoke({ action: "get", id: recorded.id }, message("查看这项"), "failed");
+      assert(!JSON.stringify(await groupList(groupA)).includes(privateSubjects[0]), "private matters never show in a group");
+      assert.equal((await privateList(peer, peerPrivate)).matters.length, 0, "another person's private chat sees none of the owner's private matters");
+
+      // Linked: a person's own group items also show in that person's private chat only.
+      setConfig({ isolation: "linked" });
+      const second = (await invoke({ action: "note", subject: "群二活动", quote: "群二活动截止 2099-02-01" }, groupMsg("群二活动截止 2099-02-01", groupB))).result;
+      const peerItem = (await invoke({ action: "note", subject: "对方事项", quote: "对方事项截止 2099-03-01" }, groupMsg("对方事项截止 2099-03-01", groupB, peer))).result;
+      const ownerLinked = await privateList(senderId, chatId);
+      assert.deepEqual(ownerLinked.groupMatters.map(row => row.id).sort(), [recorded.id, second.id].sort());
+      assert(ownerLinked.matters.length > 0, "private matters stay in the private list");
+      const peerLinked = await privateList(peer, peerPrivate);
+      assert.deepEqual(peerLinked.groupMatters.map(row => row.id), [peerItem.id], "only the sender's own group item is linked");
+      assert.equal(peerLinked.matters.length, 0);
+      assert.equal(JSON.stringify(peerLinked).includes("报名材料"), false);
+      assert.equal((await invoke({ action: "get", id: second.id }, message("查看这项"))).result.subject, "群二活动");
+      await invoke({ action: "get", id: peerItem.id }, message("查看这项"), "failed");
+      await invoke({ action: "get", id: second.id }, message("查看这项", { sender: peer, chat: peerPrivate }), "failed");
+      await invoke({ action: "stop", id: second.id }, message("停止这项事项"), "failed");
+      const groupBList = JSON.stringify(await groupList(groupB));
+      assert(!groupBList.includes(privateSubjects[0]), "linked mode never copies private items into a group");
+      assert.equal((await groupList(groupA)).matters.some(row => row.subject === "群二活动"), false);
+      const rows = await groupRows();
+      assert(rows.every(row => [senderId, peer].includes(row.value.createdBy) && row.value.chatId.includes(":group:")));
+      setConfig({ isolation: "isolated" });
+      assert.equal((await privateList(senderId, chatId)).groupMatters, undefined, "switching back to isolated hides group items again");
+
+      // Optional automatic review: off by default, bounded when on.
+      groupModelCalls.length = 0;
+      await observe(groupMsg(`自动识别事项截止 2099-05-01`, groupA));
+      assert.equal(groupModelCalls.length, 0, "default settings never call the model for groups");
+      setConfig({ groupAutoReview: true });
+      groupSubject = text => (text.match(/(事项[A-Z])/) || [])[1] || null;
+      await observe(groupMsg("今天天气不错"));
+      await observe(groupMsg(`事项Z 什么时候截止？${soon(10)}`));
+      await observe(groupMsg(`如果事项Z 截止 ${soon(10)} 就好了`));
+      assert.equal(groupModelCalls.length, 0, "chatter, questions and hypotheticals never reach the model");
+      for (const label of ["A", "B", "C", "D", "E", "F"]) await observe(groupMsg(`事项${label} 截止 ${soon(11 + "ABCDEF".indexOf(label))}`));
+      assert.equal(groupModelCalls.length, 5, "at most five model calls per group per day");
+      assert.equal((await groupRows()).filter(row => row.value.origin === "auto").length, 5);
+      assert(groupModelCalls.every(call => call.target === groupA));
+      setConfig({ chatScope: "private", isolation: "isolated", groupAutoReview: false });
+      await observe(groupMsg(`事项Q 截止 ${soon(20)}`));
+      assert.equal(groupModelCalls.length, 5, "back to private scope the group is ignored");
+      assert.equal(((await invoke({ action: "list" }, message("看看我的跟进"))).result.matters).length > 0, true, "private service resumes unchanged");
+    }
     console.log(`Personal butler (${wechat ? "bound WeChat" : "QQ owner"}): live review, idle research continuation, scoped memory, unactivated trials, notification deduplication and withdrawal, and a Plus review handoff passed.`);
   } finally {
     plusStorage.close();
