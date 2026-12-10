@@ -1795,24 +1795,24 @@
   "personas": [
     {
       "id": "xixi",
-      "version": "1.1.31",
+      "version": "1.1.32",
       "name": "嘻嘻",
       "description": "蓝发蓝眼、白色斗篷装的音游猫娘，负责 NapCatQQ 群聊互动、简单问答和联网查证。",
       "author": "OpenBot",
       "file": "personas/xixi.openbot-persona.json",
-      "size": 595129,
-      "sha256": "d060eb7ae18b144cdcf30219a2377fee4b4842539787e8463434c36e9e83e6e8",
+      "size": 598538,
+      "sha256": "973a43ed1667f7afd6959fb965a9431fcc8cfd66dfd4329cd0a639afac6974eb",
       "media": {
         "file": "personas/xixi.media.openbot-persona.json",
-        "size": 19640684,
-        "sha256": "9513623defc64738f2d4a8197f2f0ab510919d4a23be5312baaa604810138289",
+        "size": 19644093,
+        "sha256": "5ab705f2c8f324a0d11b18007f97603febbdfcd1d3c0a3e00763be27a960bd99",
         "count": 27
       },
-      "ref": "594f7ab088b0550426b1b9f9b0a38c5008a6d437",
+      "ref": "1410bec462570ccb361817d952786c737f75f418",
       "preview": {
         "file": "personas/xixi.preview.openbot-persona.json",
-        "size": 2661560,
-        "sha256": "96dadb47632b3241faf335901c1294565dd8c72300d4e69d9c29991e32bdf190"
+        "size": 2661471,
+        "sha256": "cf7899d3a9b0aef47873c782e313a9dd1f9fc64084a5a7ed2afa879ac4427126"
       },
       "referenceCount": 3
     }
