@@ -56,13 +56,11 @@ const groupPrincipal = p => p.source === "channel" && p.messageType === "group" 
 // Settings decide which chats the butler serves. Missing or unknown values keep
 // the original behaviour: the owner's private chat only, with no group ledger.
 const CHAT_SCOPES = new Set(["private", "group", "all"]);
-const ISOLATIONS = new Set(["isolated", "linked"]);
 async function settings(ctx) {
   let raw = ctx.config;
   try { if (ctx.api.getConfig) raw = await ctx.api.getConfig(); } catch (error) { ctx.signal?.throwIfAborted(); }
   raw = raw && typeof raw === "object" ? raw : {};
-  return { chatScope: CHAT_SCOPES.has(raw.chatScope) ? raw.chatScope : "private",
-    isolation: ISOLATIONS.has(raw.isolation) ? raw.isolation : "isolated", groupAutoReview: raw.groupAutoReview === true };
+  return { chatScope: CHAT_SCOPES.has(raw.chatScope) ? raw.chatScope : "private", groupAutoReview: raw.groupAutoReview === true };
 }
 const privateEnabled = config => config.chatScope !== "group";
 const groupEnabled = config => config.chatScope !== "private";
@@ -1546,7 +1544,8 @@ module.exports.butler = async ctx => {
   const p = owner(ctx);
   const caps = await ctx.api.getCapabilities();
   if (!caps.conversationBinding?.privateOwner) throw Error("当前聊天未获准使用私人管家。");
-  if (typeof input.id === "string" && input.id.startsWith(GROUP_PREFIX)) return linkedGroupMatter(ctx, input, p, config);
+  // Group items belong to their group; a private chat never reads or changes them.
+  if (typeof input.id === "string" && input.id.startsWith(GROUP_PREFIX)) throw Error("当前聊天找不到这项跟进。");
   if (input.action === "create") return create(ctx, input, p, caps);
   if (input.action === "note") return noteForResearch(ctx, input, p, caps);
   if (input.action === "learn") return proposeWorkflow(ctx, input, p);
@@ -1569,8 +1568,7 @@ module.exports.butler = async ctx => {
     const chat = await chatRow(ctx);
     const matters = chat && sameBinding(chat.value, caps) ? await mattersInChat(ctx, chat.value.trackingId, { where: { open: true } }) : { records: [] };
     const active = matters.records.filter(row => row.value.state !== "candidate");
-    return { watches: records.map(description), matters: await Promise.all(active.map(row => currentDescription(ctx, row, p.senderId))), more: !!nextCursor,
-      ...(config.isolation === "linked" && groupEnabled(config) ? { groupMatters: await linkedGroupMatters(ctx, p) } : {}) };
+    return { watches: records.map(description), matters: await Promise.all(active.map(row => currentDescription(ctx, row, p.senderId))), more: !!nextCursor };
   }
   if (input.action !== "get") throw Error("请选择有效的管家操作。");
   const row = await read(ctx, input.id);
@@ -1875,21 +1873,6 @@ async function groupButler(ctx, input, p, caps) {
   return groupLedgerView(await groupWrite(ctx, row, row.key, { ...row.value, updatedAt: now,
     notes: [...(row.value.notes || []), { at: now, by: p.senderId, text: text.slice(0, 300), id: item.id }].slice(-GROUP_NOTE_LIMIT),
     ...(changed ? { deadlineAt: when, remindAt: Math.max(when - DAY, now), reminderDone: false, notice: null, expiresAt: when + DAY } : {}) }));
-}
-
-// Private view of the sender's own group items. Rows are selected by the true host
-// sender id and instance; another person's rows can never match, and nothing from
-// a private chat is ever copied into the group ledger.
-async function linkedGroupMatters(ctx, p) {
-  const { records } = await ctx.api.database({ ...GROUP_MATTERS, action: "query", limit: 20, where: { createdBy: p.senderId, state: "open" } });
-  return records.filter(row => row.value.createdBy === p.senderId && row.value.channelId === p.channelId).map(groupLedgerView);
-}
-
-async function linkedGroupMatter(ctx, input, p, config) {
-  const row = await groupRow(ctx, input.id);
-  if (config.isolation !== "linked" || !groupEnabled(config) || input.action !== "get" || !row
-    || row.value.createdBy !== p.senderId || row.value.channelId !== p.channelId) throw Error("当前聊天找不到这项跟进。");
-  return groupLedgerView(row);
 }
 
 async function pollGroups(ctx, caps) {

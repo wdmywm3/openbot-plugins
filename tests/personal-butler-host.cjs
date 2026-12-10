@@ -863,7 +863,7 @@ async function until(fn, predicate, message) {
       assert.equal(appended.notes.at(-1).text, "补充：需要带身份证");
 
       // Isolated (default): nothing from the group reaches a private chat, in either direction.
-      setConfig({ chatScope: "all", isolation: "isolated" });
+      setConfig({ chatScope: "all" });
       const isolated = await privateList(senderId, chatId);
       assert.equal(isolated.groupMatters, undefined);
       assert.equal(JSON.stringify(isolated).includes("报名材料"), false);
@@ -871,28 +871,21 @@ async function until(fn, predicate, message) {
       assert(!JSON.stringify(await groupList(groupA)).includes(privateSubjects[0]), "private matters never show in a group");
       assert.equal((await privateList(peer, peerPrivate)).matters.length, 0, "another person's private chat sees none of the owner's private matters");
 
-      // Linked: a person's own group items also show in that person's private chat only.
-      setConfig({ isolation: "linked" });
+      // Groups stay separate from each other and from every private chat, whoever the sender is.
       const second = (await invoke({ action: "note", subject: "群二活动", quote: "群二活动截止 2099-02-01" }, groupMsg("群二活动截止 2099-02-01", groupB))).result;
       const peerItem = (await invoke({ action: "note", subject: "对方事项", quote: "对方事项截止 2099-03-01" }, groupMsg("对方事项截止 2099-03-01", groupB, peer))).result;
-      const ownerLinked = await privateList(senderId, chatId);
-      assert.deepEqual(ownerLinked.groupMatters.map(row => row.id).sort(), [recorded.id, second.id].sort());
-      assert(ownerLinked.matters.length > 0, "private matters stay in the private list");
-      const peerLinked = await privateList(peer, peerPrivate);
-      assert.deepEqual(peerLinked.groupMatters.map(row => row.id), [peerItem.id], "only the sender's own group item is linked");
-      assert.equal(peerLinked.matters.length, 0);
-      assert.equal(JSON.stringify(peerLinked).includes("报名材料"), false);
-      assert.equal((await invoke({ action: "get", id: second.id }, message("查看这项"))).result.subject, "群二活动");
-      await invoke({ action: "get", id: peerItem.id }, message("查看这项"), "failed");
+      assert.equal((await privateList(senderId, chatId)).groupMatters, undefined, "no private list carries group items");
+      assert.equal((await privateList(peer, peerPrivate)).groupMatters, undefined);
+      for (const id of [recorded.id, second.id, peerItem.id]) {
+        await invoke({ action: "get", id }, message("查看这项"), "failed");
+        await invoke({ action: "stop", id }, message("停止这项事项"), "failed");
+      }
       await invoke({ action: "get", id: second.id }, message("查看这项", { sender: peer, chat: peerPrivate }), "failed");
-      await invoke({ action: "stop", id: second.id }, message("停止这项事项"), "failed");
       const groupBList = JSON.stringify(await groupList(groupB));
-      assert(!groupBList.includes(privateSubjects[0]), "linked mode never copies private items into a group");
-      assert.equal((await groupList(groupA)).matters.some(row => row.subject === "群二活动"), false);
+      assert(!groupBList.includes(privateSubjects[0]), "private items never appear in a group");
+      assert.equal((await groupList(groupA)).matters.some(row => row.subject === "群二活动"), false, "group A never sees group B items");
       const rows = await groupRows();
       assert(rows.every(row => [senderId, peer].includes(row.value.createdBy) && row.value.chatId.includes(":group:")));
-      setConfig({ isolation: "isolated" });
-      assert.equal((await privateList(senderId, chatId)).groupMatters, undefined, "switching back to isolated hides group items again");
 
       // Optional automatic review: off by default, bounded when on.
       groupModelCalls.length = 0;
@@ -908,7 +901,7 @@ async function until(fn, predicate, message) {
       assert.equal(groupModelCalls.length, 5, "at most five model calls per group per day");
       assert.equal((await groupRows()).filter(row => row.value.origin === "auto").length, 5);
       assert(groupModelCalls.every(call => call.target === groupA));
-      setConfig({ chatScope: "private", isolation: "isolated", groupAutoReview: false });
+      setConfig({ chatScope: "private", groupAutoReview: false });
       await observe(groupMsg(`事项Q 截止 ${soon(20)}`));
       assert.equal(groupModelCalls.length, 5, "back to private scope the group is ignored");
       assert.equal(((await invoke({ action: "list" }, message("看看我的跟进"))).result.matters).length > 0, true, "private service resumes unchanged");

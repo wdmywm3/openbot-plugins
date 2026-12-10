@@ -16,7 +16,7 @@
         "requirements": [
           "QQ 与飞书实例在主人私聊使用，群聊功能需在设置中开启。微信 iLink 需要支持绑定聊天授权和后台任务的 OpenBot 构建。"
         ],
-        "changelog": "新增聊天范围与私群隔离设置：可在群聊记录并按期提醒群事项，默认仍只服务主人私聊。"
+        "changelog": "新增聊天范围设置：可在群聊记录并按期提醒群事项，群与私聊事项完全隔离，默认仍只服务主人私聊。"
       },
       "apiVersion": 1,
       "main": "index.js",
@@ -274,7 +274,6 @@
             "title": "聊天范围",
             "fields": [
               "chatScope",
-              "isolation",
               "groupAutoReview"
             ],
             "widgets": []
@@ -305,22 +304,6 @@
               ]
             },
             "default": "private",
-            "scope": "instance"
-          },
-          "isolation": {
-            "type": "string",
-            "title": "私聊与群聊事项",
-            "enum": [
-              "isolated",
-              "linked"
-            ],
-            "ui": {
-              "enumLabels": [
-                "完全隔离",
-                "本人事项互通（只在本人私聊可见）"
-              ]
-            },
-            "default": "isolated",
             "scope": "instance"
           },
           "groupAutoReview": {
