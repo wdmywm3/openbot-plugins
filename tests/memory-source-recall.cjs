@@ -42,6 +42,8 @@ const unified = require("../plugins/memory/unified-retrieval.cjs");
         embeddings: input => retrieval.embeddings(principal, input),
         vectorIndex: input => retrieval.vectorIndex({ ...principal, readAttachment: async input => ({ data: Buffer.from(input.index === 1 ? "blue" : "red").toString("base64") }) }, input),
         assets: async input => {
+          if (input.action === "list") return { items: [...assets.keys()].map(ref => ({ ref, shared: false, chats: [] })), nextCursor: null };
+          if (input.action === "release") { let removed = 0; for (const ref of input.refs || []) if (assets.delete(ref)) removed++; return { removed }; }
           if (input.action !== "fromMessage") return { ref: input.ref };
           imports++; if (input.messageId === "blue" && failBlue) throw Error("transient download");
           const source = sourceApi(scope, { action: "read", id: input.messageId, version: input.sourceVersion }).item; assert(source && !source.deleted);
@@ -50,6 +52,12 @@ const unified = require("../plugins/memory/unified-retrieval.cjs");
           return { ref };
         },
       } };
+    // Default config skips automatic raw-chat background indexing and never clones chat images into media/originals.
+    const defaultIndexResult = await plus.process({ ...ctx, input: { chatId: scope.chatId, mode: "index" } });
+    assert.equal(defaultIndexResult.index.sources.skipped, true);
+    assert.equal(imports, 0, "default config must not clone chat images into plugin assets");
+    ctx.config.indexChatHistory = true;
+    ctx.config.indexChatImages = true;
     const first = await sources.index(ctx, storage, scope); assert.equal(first.pending, false);
     assert(embeddings.some(value => value.image === "red" && !value.query), "an ordinary user image is embedded without creating a memory");
     assert.equal(repo.unifiedMemoryRepository.memory({ ...scope, id: "test", permissions: ["memory:read"] }, { action: "search", query: "" }).items.length, 0);
@@ -200,6 +208,14 @@ const unified = require("../plugins/memory/unified-retrieval.cjs");
     record("incomplete", "更新后的消息", attachments);
     await sources.index(fileCtx, storage, scope);
     assert.deepEqual(readCounts, [2, 2, 3, 3], "a new message version can restore all images");
+    storage.db.exec("CREATE TABLE IF NOT EXISTS embedding_media(chat_id TEXT,collection TEXT,id TEXT,revision INTEGER,assets_json TEXT NOT NULL,PRIMARY KEY(chat_id,collection,id))");
+    assets.set("keep-formal-ref", Buffer.from("formal"));
+    storage.db.prepare("INSERT OR REPLACE INTO embedding_media VALUES(?,?,?,?,?)").run(scope.chatId, unified.COLLECTION, "m-keep", 1, JSON.stringify([{ assetRef: "keep-formal-ref" }]));
+    const cleared = await plus.manage({ ...ctx, input: { chatId: scope.chatId, action: "clearSourceIndex" } });
+    assert.equal(cleared.clearedChats, 1);
+    assert(cleared.releasedAssets >= 1, "clearSourceIndex releases derived chat-image assets");
+    assert(assets.has("keep-formal-ref"), "formal memory media assets remain protected");
+    assert.equal(storage.db.prepare("SELECT count(*) n FROM source_embedding_receipts").get().n, 0);
     console.log("Recall boundary: focused automatic recall, explicit text/image history, oversized-image marks, failure isolation, retry and source revocation passed.");
   } finally { close(); repo?.close(); await vectors?.pause(); await models?.pause(); assert.equal(path.dirname(root), os.tmpdir()); assert(path.basename(root).startsWith("openbot-source-recall-")); fs.rmSync(root, { recursive: true, force: true }); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

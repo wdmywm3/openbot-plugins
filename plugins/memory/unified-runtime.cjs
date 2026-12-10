@@ -102,7 +102,8 @@ async function processOnce(ctx) {
   if (mode === "profiles") return require("./unified-profile-migration.cjs").classify(ctx, storage, scope);
   if (mode === "index") {
     try {
-      const memories = await retrieval.index(ctx, storage, scope), sources = await sourceRetrieval.index(ctx, storage, scope);
+      const memories = await retrieval.index(ctx, storage, scope);
+      const sources = ctx.config?.indexChatHistory === true ? await sourceRetrieval.index(ctx, storage, scope) : { pending: false, skipped: true };
       const index = { ...memories, sources, pending: memories.pending || sources.pending };
       put(storage, `plus:indexRetry:${scope.chatId}`, Date.now() + (index.pending ? 60000 : 300000));
       return { index };
@@ -173,6 +174,12 @@ async function recover(ctx) {
   const { storage, scope } = current(ctx), available = (await ctx.api.sources({ action: "scopes" })).scopes;
   const scopes = [...new Map([...available, ...storage.db.prepare("SELECT key FROM plugin_meta WHERE key LIKE 'plus:state:%'").all()
     .map(row => ({ chatId: row.key.slice("plus:state:".length) })).filter(item => item.chatId)].map(item => [item.chatId, item])).values()].sort((a, b) => a.chatId.localeCompare(b.chatId));
+  if (ctx.config?.indexChatHistory !== true && !get(storage, "plus:source-auto-cleaned-v1")) {
+    const hasLegacySources = storage.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='source_embedding_receipts'").get()
+      && storage.db.prepare("SELECT 1 FROM source_embedding_receipts LIMIT 1").get();
+    if (hasLegacySources) await sourceRetrieval.clear(ctx, storage, {});
+    put(storage, "plus:source-auto-cleaned-v1", true);
+  }
   const offset = get(storage, "plus:poll", 0), selected = scopes.slice(offset, offset + 8);
   for (const { chatId } of selected) {
     const target = { ...scope, chatId }, live = state(storage, target);
@@ -191,17 +198,19 @@ async function recover(ctx) {
     const indexPosition = get(storage, `plus:index:${chatId}`, { after: 0 });
     const indexChanges = await ctx.api.memory({ action: "changes", chatId, after: indexPosition.after, limit: 1, includeAccessRevision: true });
     const indexAccessChanged = (indexChanges.accessRevision || 0) !== (indexPosition.accessRevision || 0);
-    const sourceChanges = await ctx.api.sources({ action: "changes", chatId, after: get(storage, sourceRetrieval.cursorKey(target), { after: 0 }).after, limit: 1 });
+    const trackSources = ctx.config?.indexChatHistory === true;
+    const sourceChanges = trackSources ? await ctx.api.sources({ action: "changes", chatId, after: get(storage, sourceRetrieval.cursorKey(target), { after: 0 }).after, limit: 1 }) : null;
+    const sourceUpper = trackSources ? sourceChanges?.upper : (profileReview.due(storage, target, live) ? (await ctx.api.sources({ action: "head", chatId })).upper : undefined);
     const sweepDue = Date.now() - get(storage, `plus:sweepAt:${chatId}`, 0) > 3600000
       && storage.db.prepare("SELECT 1 FROM embedding_receipts WHERE chat_id=? AND collection=? LIMIT 1").get(chatId, retrieval.COLLECTION);
     if (due && (forks || changes?.items.length || live.job || get(storage, `plus:organizer-batch:${chatId}`) || ["scheduled", "maintenance"].includes(due))
       && (forks || (live.failures || 0) < 5 && !(live.retryAt > Date.now()))) await queue("dream");
     if (!forks && live.settings.enabled && assessment.pending(storage, target).length) await queue("assess");
-    if (profileReview.shouldQueue(storage, target, live, sourceChanges?.upper)) await queue("observations");
+    if (profileReview.shouldQueue(storage, target, live, sourceUpper)) await queue("observations");
     const indexRetry = get(storage, `plus:indexRetry:${chatId}`, 0);
     const profileDue = require("./unified-profile-migration.cjs").pending(storage, target);
     if (profileDue) await queue("profiles");
-    if ((indexChanges.items.length || indexAccessChanged || sourceChanges.items.length || sweepDue || indexRetry) && indexRetry <= Date.now()) await queue("index");
+    if ((indexChanges.items.length || indexAccessChanged || sourceChanges?.items.length || sweepDue || indexRetry) && indexRetry <= Date.now()) await queue("index");
     await followups.sweep(ctx, storage, target);
     if (isPrivateDreamScope(target) && live.settings.enabled) for (const item of (await catalog(ctx, target)).filter(item => item.kind === "matter")) {
       const record = await readMemory(ctx, target, item.id); await followups.admit(ctx, storage, target, record);
@@ -321,6 +330,7 @@ async function rollback(ctx, storage, scope, input) {
 }
 async function manage(ctx) {
   const { storage, scope } = current(ctx), input = ctx.input || {}, live = state(storage, scope);
+  if (input.action === "clearSourceIndex") return sourceRetrieval.clear(ctx, storage, scope);
   if (input.action === "startFromNow") return checkpoints.startNow(ctx, storage, scope,
     target => processing.has(`${storage.root}:${target.chatId}`) || dream.running.has(`${storage.root}:${target.chatId}`));
   if (input.action === "settings") {

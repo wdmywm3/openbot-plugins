@@ -33,7 +33,7 @@ function text(entry) {
     entry.url || entry.source].filter(Boolean).join("\n");
 }
 function safe(value) { return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
-async function service(ctx, name, args = {}, timeoutMs = 6000) {
+async function service(ctx, name, args = {}, timeoutMs = 10000) {
   const response = await ctx.api.callTool({ pluginId: ctx.plugin.id, pluginServer: "dictionary", name, arguments: args, timeoutMs });
   if (response?.isError) {
     const failure = response.structuredContent?.error;
@@ -56,7 +56,7 @@ async function searchFallback(ctx, q) {
   const key = `web:${q}`;
   const cached = await ctx.api.getState(key, "chat");
   if (cached?.expires > Date.now()) return cached.value;
-  const response = await ctx.api.callTool({ serverId, name, arguments: { [ctx.config.searchArgument || "query"]: `${q} 什么梗` }, timeoutMs: 2000 });
+  const response = await ctx.api.callTool({ serverId, name, arguments: { [ctx.config.searchArgument || "query"]: `${q} 什么梗` }, timeoutMs: 10000 });
   if (response?.isError) return null;
   const result = (response?.content || []).filter(b => b.type === "text").map(b => b.text).join("\n").slice(0, 1800);
   const value = result ? { title: q, other: result, source: "网页搜索资料（请核对出处）" } : null;
@@ -69,7 +69,7 @@ async function lookup(ctx, q, options = {}) {
   q = normalized;
   const policy = await mode(ctx);
   const online = options.online !== false && ctx.config.online !== false && ["auto", "plugin"].includes(policy);
-  const result = (await service(ctx, "memewiki_lookup", { query: q, online }, options.timeoutMs || 6000)).structuredContent;
+  const result = (await service(ctx, "memewiki_lookup", { query: q, online }, options.timeoutMs || 10000)).structuredContent;
   if (!result || typeof result.found !== "boolean" || result.found && (!result.entry?.title || typeof result.entry.title !== "string")) throw new Error("词库返回格式无效");
   if (result.found) return result;
   if (online && options.web !== false && ctx.deadlineAt - Date.now() > 2500) {
@@ -139,7 +139,7 @@ async function preload(ctx) {
     if (seen.size >= 3 || ctx.deadlineAt - Date.now() < 2500) break;
     seen.add(candidate.query);
     try {
-      const result = await lookup(ctx, candidate.query, { online: candidate.explicit, web: false, timeoutMs: 2000 });
+      const result = await lookup(ctx, candidate.query, { online: candidate.explicit, web: false, timeoutMs: 4000 });
       if (!result.found) continue;
       const body = `梗百科词条参考：\n${text(result.entry)}`;
       await ctx.api.publishConversationEvent({ id: `lookup:${message.id}`.slice(0, 150), text: body, delivery: "inject", kind: "context", expiresAt: Date.now() + 60000 });

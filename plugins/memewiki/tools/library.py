@@ -66,7 +66,7 @@ def get_json(url):
     if not url.startswith(API) or urllib.parse.urlsplit(url).hostname != "cnmeme.wiki":
         raise ValueError("无效的词库地址")
     request = urllib.request.Request(url, headers={"User-Agent": "OpenBot-MemeWiki/0.1", "Accept": "application/json"})
-    with urllib.request.build_opener(NoRedirect()).open(request, timeout=2.0) as response:
+    with urllib.request.build_opener(NoRedirect()).open(request, timeout=8.0) as response:
         body = response.read(1024 * 1024 + 1)
     if len(body) > 1024 * 1024:
         raise ValueError("词库响应过大")

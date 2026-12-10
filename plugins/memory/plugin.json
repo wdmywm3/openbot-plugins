@@ -128,6 +128,22 @@
             "default": false,
             "scope": "instance"
           },
+          "indexChatHistory": {
+            "type": "boolean",
+            "title": "后台索引聊天原文",
+            "description": "在后台为全部群聊和私聊历史建立语义检索索引（正式记忆始终会自动索引）；关闭可避免检索索引无限膨胀。",
+            "default": false,
+            "scope": "global",
+            "chatOverride": true
+          },
+          "indexChatImages": {
+            "type": "boolean",
+            "title": "索引聊天原图",
+            "description": "开启「后台索引聊天原文」时同时保存聊天原图并建立以图搜图索引；关闭可避免原图占用大量空间。",
+            "default": false,
+            "scope": "global",
+            "chatOverride": true
+          },
           "retrievalSettings": {
             "type": "boolean",
             "title": "检索偏好",
@@ -506,7 +522,9 @@
             "title": "检索偏好",
             "fields": [
               "retrievalModelId",
-              "semanticThreshold"
+              "semanticThreshold",
+              "indexChatHistory",
+              "indexChatImages"
             ]
           }
         ],

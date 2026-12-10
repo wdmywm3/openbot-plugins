@@ -571,6 +571,12 @@ module.exports.save = async ctx => {
 async function removeItem(ctx, row) {
   if (!row.value.deleted) await put(ctx, row.key, { ...row.value, deleted: true, updatedAt: Date.now() }, row.revision);
   await ctx.api.vectorIndex({ action: "delete", scope: "channel", collection: "items", ids: [row.key] });
+  if (ctx.api.assets && Array.isArray(row.value?.refs)) {
+    for (const ref of row.value.refs) {
+      if (!ref?.ref || ref.shared || ref.chats?.length) continue;
+      await ctx.api.assets({ action: "release", ...(ref.chatId ? { chatId: ref.chatId } : {}), refs: [ref.ref] }).catch(() => {});
+    }
+  }
   return { removed: true };
 }
 module.exports.remove = async ctx => {
@@ -860,7 +866,7 @@ async function search(ctx, input) {
       const model = await retrievalStatus(ctx, config);
       if (!model.modalities?.includes("image")) throw Error("所选检索模型不支持图片");
       const result = await ctx.api.vectorIndex({ action: "search", scope: "channel", collection: "items", modelId: model.id,
-        query: { text: query }, candidates: rows.map(row => ({ id: row.key, revision: vectorRevision(row.value.descriptionVersion) })), limit: 100, timeoutMs: 1500 });
+        query: { text: query }, candidates: rows.map(row => ({ id: row.key, revision: vectorRevision(row.value.descriptionVersion) })), limit: 100, timeoutMs: 8000 });
       if (result.version !== model.version) throw Error("检索模型已变化，请重试");
       for (const hit of result.matches) if (Number.isFinite(hit.score)) semantic.set(hit.id, hit.score);
       minimum = model.modalities.includes("joint") ? 0.66 : 0.25;
