@@ -291,6 +291,22 @@ async function commit(ctx, storage, scope, job, { onReceipt, fork = false, profi
   observations.append(storage, scope, prepared.profileHints);
   if (prepared.usageEntries || prepared.impressionEntries)
     observations.importLegacy(storage, scope, live.scanStart?.cursor || 0, Date.now(), prepared.usageEntries, prepared.impressionEntries);
+  if (Array.isArray(prepared.memoryUsageUpdates) && prepared.memoryUsageUpdates.length) {
+    const updatedAt = Date.now();
+    for (const entry of prepared.memoryUsageUpdates) {
+      const scoreKey = `plus:score:${entry.id}:${entry.revision}`, previous = get(storage, scoreKey, { selected: 0, used: 0, misapplied: 0 });
+      put(storage, scoreKey, { ...previous, selected: previous.selected + 1, used: previous.used + Number(entry.outcome === "used"),
+        misapplied: previous.misapplied + Number(entry.outcome === "misapplied"), updatedAt });
+    }
+  }
+  if (Array.isArray(prepared.assessedAnswerIds) && prepared.assessedAnswerIds.length) {
+    const answerSet = new Set(prepared.assessedAnswerIds), prefix = `plus:turn:${scope.chatId}:`;
+    for (const row of storage.db.prepare("SELECT key,value_json FROM plugin_meta WHERE key LIKE 'plus:turn:%'").all()) {
+      if (!row.key.startsWith(prefix)) continue;
+      const turn = JSON.parse(row.value_json);
+      if (!turn.assessed && answerSet.has(turn.answerMessageId)) put(storage, row.key, { ...turn, assessed: true, viaFork: true, failures: 0, retryAt: 0 });
+    }
+  }
   onReceipt?.(receipt);
   storage.db.exec("RELEASE plus_commit");
   return receipt;

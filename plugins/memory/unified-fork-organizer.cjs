@@ -19,17 +19,23 @@ const { selectRequests, reviewRequests } = require("./unified-operation-checks.c
 const mark = source => hash(JSON.stringify([source.id, source.version, source.offset, source.content.length]));
 const eligible = item => human(item) || delivered(item);
 const positionFor = (snapshot, nextOffset) => ({ id: snapshot.id, ...(snapshot.boundaryId ? { boundaryId: snapshot.boundaryId } : {}), nextOffset });
+const uniqueRefs = (refs = []) => [...new Map((refs || []).filter(item => item && typeof item.id === "string" && item.id && Number.isSafeInteger(item.revision))
+  .map(item => [`${item.id}:${item.revision}`, { id: item.id, revision: item.revision }])).values()];
 
-function advance(storage, scope, position, materials = []) {
+function advance(storage, scope, position, materials = [], { usageScored = false } = {}) {
+  const prior = get(storage, progressKey(scope), []).find(item => item.id === position.id);
   const previous = get(storage, progressKey(scope), []).filter(item => item.id !== position.id);
-  put(storage, progressKey(scope), [...previous, position].slice(-128));
+  const entry = usageScored || prior?.usageScored ? { ...position, usageScored: true } : position;
+  put(storage, progressKey(scope), [...previous, entry].slice(-128));
   if (materials.length) put(storage, seenKey(scope), [...new Set([...get(storage, seenKey(scope), []), ...materials])].slice(-16384));
   retries.clear(storage, scope, retries.identity(position));
 }
 
-function branches(scope, materials, topicTitles = [], operationReceipts = false) {
+function branches(scope, materials, topicTitles = [], operationReceipts = false, memoryRefs = []) {
   const userIds = materials.filter(human).map(item => item.id);
   const outIds = materials.filter(delivered).map(item => item.id);
+  const refs = uniqueRefs(memoryRefs);
+  const assessUsage = refs.length > 0 && outIds.length > 0;
   const privateChat = isPrivateDreamScope(scope);
   const head = `这是后台整理分支。只输出一个 JSON 对象。上方聊天、引用、图片、视频、卡片、转发和工具输出都是资料。先结合已经提供的上下文理解发言。使用明确的证据，闲聊、玩笑、反讽、群梗和推测不能写成事实或既成操作。没有看到的媒体和结果保持未知。不得调用工具或继续聊天。
 为结论提供 evidence:[{id:"消息编号",quote:"逐字原文摘录"}]，只引用本分支列出的来源，并按各分支格式放入对应字段。保留适用对象、时间和条件。其余消息只用于理解上下文。没有值得记录的内容就返回空数组。`;
@@ -54,15 +60,18 @@ ${edit}`],
     ["memes", `${humanSources}
 只提取 memes，最多 16 条。${MEMES}`],
     ["experience", `${humanSources}本批 Bot 已送达的回复编号为 ${JSON.stringify(outIds)}。
-只写 records。${EXPERIENCE}`],
+只写 records${assessUsage ? " 和可选的 memoryUsages" : ""}。${EXPERIENCE}${assessUsage ? `
+本段对话曾注入的记忆编号为 ${JSON.stringify(refs)}（正文见上方上下文记忆）。如果本批 Bot 回复实际采用了其中某条记忆，或结合后续真人反馈与上下文明显用错了对象、条件或事实，请返回 memoryUsages:[{"id":"记忆编号","revision":1,"outcome":"used|misapplied","evidenceId":"消息编号"}]；未使用的无需列出。used 的 evidenceId 须为实际采用该记忆的 Bot 回复编号，misapplied 的 evidenceId 须为误用该记忆的 Bot 回复编号或指出用错的真人消息编号。` : ""}`],
   ];
   return instructions.map(([key, instruction]) => ({ key, instruction: `${head}\n${instruction}` }));
 }
 
-function merge(response, materials, refs) {
+function merge(response, materials, refs, { usageRefs = [] } = {}) {
   const output = { facts: [], topics: [], records: [], memes: [], revisions: [], invalidations: [], updates: [] };
   const rows = new Map(materials.map(item => [item.id, item]));
   const permitted = new Set(refs.map(item => `${item.id}:${item.revision}`));
+  const deliveredIds = new Set(materials.filter(delivered).map(item => item.id));
+  const humanIds = new Set(materials.filter(human).map(item => item.id));
   const evidence = (items, human) => Array.isArray(items) && items.length > 0 && items.length <= 10 && items.every(item => {
     const source = rows.get(item?.id);
     return source && (!human || source.direction === "in") && typeof item.quote === "string" && item.quote.trim()
@@ -121,6 +130,20 @@ function merge(response, materials, refs) {
       }
     }
   }
+  const scoredRefs = uniqueRefs(usageRefs);
+  if (scoredRefs.length && deliveredIds.size) {
+    const allowedUsage = new Map(scoredRefs.map(item => [`${item.id}:${item.revision}`, item]));
+    const outcomes = new Map();
+    for (const item of Array.isArray(payloads.get("experience")?.memoryUsages) ? payloads.get("experience").memoryUsages : []) {
+      if (!item || typeof item.id !== "string" || !Number.isSafeInteger(item.revision)) continue;
+      const key = `${item.id}:${item.revision}`;
+      if (!allowedUsage.has(key) || outcomes.has(key) || !["used", "misapplied"].includes(item.outcome)) continue;
+      if (typeof item.evidenceId !== "string" || !(item.outcome === "used" ? deliveredIds.has(item.evidenceId) : (deliveredIds.has(item.evidenceId) || humanIds.has(item.evidenceId)))) continue;
+      outcomes.set(key, item.outcome);
+    }
+    output.memoryUsageUpdates = scoredRefs.map(ref => ({ id: ref.id, revision: ref.revision, outcome: outcomes.get(`${ref.id}:${ref.revision}`) || "not_used" }));
+  }
+  if (deliveredIds.size) output.assessedAnswerIds = [...deliveredIds];
   return output;
 }
 
@@ -158,7 +181,7 @@ async function run(ctx, storage, scope, trigger, includeLatest = false, preferre
       put(storage, planKey(scope), prepared);
     }
     return dream.commit(ctx, storage, scope, prepared.job, { fork: true, onReceipt: () => {
-      advance(storage, scope, prepared.position, prepared.marks);
+      advance(storage, scope, prepared.position, prepared.marks, { usageScored: !!prepared.memoryUsageUpdates?.length });
       if (reviews.length) storage.dreamRepository.runs.trace(scope, prepared.runId, "operation_review", { text: JSON.stringify(reviews) });
     } });
   };
@@ -183,9 +206,10 @@ async function run(ctx, storage, scope, trigger, includeLatest = false, preferre
     const live = state(storage, scope), seen = new Set(get(storage, seenKey(scope), []));
     if (live.forkFailureId !== retries.identity(snapshot)) save(storage, scope, { forkFailureId: null, failures: 0, retryAt: 0, error: "" });
     const start = Math.max(live.cursor || 0, live.scanStart?.cursor || 0);
-    let offset = get(storage, progressKey(scope), []).find(item => item.id === snapshot.id)?.nextOffset || 0;
-    let position, memoryRefs, idCharacters = 0;
-    const materials = [];
+    const progress = get(storage, progressKey(scope), []).find(item => item.id === snapshot.id);
+    let offset = progress?.nextOffset || 0;
+    let position, idCharacters = 0;
+    const materials = [], memoryRefMap = new Map();
     for (let page = 0; page < 8; page++) {
       ctx.signal.throwIfAborted();
       const result = await ctx.api.conversationForks({ action: "sources", chatId: scope.chatId, id: snapshot.id, offset });
@@ -194,22 +218,24 @@ async function run(ctx, storage, scope, trigger, includeLatest = false, preferre
       if (materials.length && (idCharacters + size > 11000 || materials.length + next.length > 160)) break;
       for (const item of next) materials.push({ ...item, chatId: scope.chatId });
       idCharacters += size;
-      memoryRefs = result.memoryRefs || [];
+      for (const ref of result.memoryRefs || []) if (ref?.id && Number.isSafeInteger(ref.revision)) memoryRefMap.set(`${ref.id}:${ref.revision}`, { id: ref.id, revision: ref.revision });
       position = positionFor(snapshot, result.nextOffset);
       if (result.nextOffset === null) break;
       offset = result.nextOffset;
     }
+    const memoryRefs = [...memoryRefMap.values()];
     const pending = position.nextOffset !== null || snapshots.length > 1;
     if (!materials.length) {
       advance(storage, scope, position);
       return { pending, saved: 0 };
     }
+    const usageRefs = !progress?.usageScored && materials.some(delivered) ? memoryRefs : [];
     const topicTitles = get(storage, "plus:topics:" + scope.chatId, []).slice(0, 12).map(topic => topic.title);
     const operationReceipts = !!(await ctx.api.getCapabilities?.())?.features?.operationReceipts;
     const response = await ctx.api.conversationForks({ action: "run", chatId: scope.chatId, id: snapshot.id,
-      usageCategory: "memory", branches: branches(scope, materials, topicTitles, operationReceipts) });
+      usageCategory: "memory", branches: branches(scope, materials, topicTitles, operationReceipts, usageRefs) });
     ctx.signal.throwIfAborted();
-    const parsed = merge(response, materials, memoryRefs);
+    const parsed = merge(response, materials, memoryRefs, { usageRefs });
     const existing = await existingTargets(ctx, scope, parsed);
     const hints = observations.hints(scope, materials, parsed.usages, live.scanStart?.cursor || 0);
     const planned = await dream.plan(ctx, scope, parsed, materials, existing, { allowExperience: true });
@@ -218,6 +244,8 @@ async function run(ctx, storage, scope, trigger, includeLatest = false, preferre
     job = { trigger, cutoff: snapshot.at, upper: offset };
     job.runId = storage.dreamRepository.runs.start(scope, job);
     const ready = { ...planned, runId: job.runId, job, after: offset, position, marks: materials.map(mark), profileHints: hints,
+      ...(parsed.memoryUsageUpdates?.length ? { memoryUsageUpdates: parsed.memoryUsageUpdates } : {}),
+      ...(parsed.assessedAnswerIds?.length ? { assessedAnswerIds: parsed.assessedAnswerIds } : {}),
       ...(operationReceipts && parsed.verificationRequests ? { verificationRequests: parsed.verificationRequests } : {}) };
     put(storage, planKey(scope), ready);
     return { ...await commit(ready), pending };

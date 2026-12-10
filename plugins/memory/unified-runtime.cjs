@@ -60,10 +60,12 @@ async function beforeModel(ctx) {
   const result = await require("./utterance-recall.cjs").recall(ctx, storage, scope, get(storage, `plus:topics:${scope.chatId}`, []));
   const style = isPrivateDreamScope(scope) ? styleText(state(storage, scope).style) : "";
   const requestId = ctx.hook.requestId || ctx.message.id;
-  const visible = (ctx.hook.visibleContextItems || []).filter(item => item.state === "active" && item.resource?.type === "memory").map(item => item.resource);
-  const candidates = [...visible, ...result.memories];
-  const memories = [...new Map(candidates.map(item => [`${item.id}:${item.revision}`, { id: item.id, revision: item.revision }])).values()];
-  put(storage, `plus:turn:${scope.chatId}:${requestId}`, { at: Date.now(), memories, delivered: false });
+  if (!ctx.api.conversationForks) {
+    const visible = (ctx.hook.visibleContextItems || []).filter(item => item.state === "active" && item.resource?.type === "memory").map(item => item.resource);
+    const candidates = [...visible, ...result.memories];
+    const memories = [...new Map(candidates.map(item => [`${item.id}:${item.revision}`, { id: item.id, revision: item.revision }])).values()];
+    put(storage, `plus:turn:${scope.chatId}:${requestId}`, { at: Date.now(), memories, delivered: false });
+  }
   return { systemPromptAppend: INSTRUCTIONS, contextItems: [
     ...result.contextItems,
     ...(style ? [{ key: "style", content: style }] : [{ key: "style", remove: true }]),
@@ -135,7 +137,7 @@ async function processForks(ctx, storage, scope, manual) {
   if (manual) { forkRetries.reset(storage, scope); save(storage, scope, { forkManualRequested: true }); }
   const reason = manual ? "manual" : await scheduling.due(ctx, storage, scope, { forks: true });
   if (!reason) return { skipped: true, reason: "not_due" };
-  const usage = manual ? await assessment.assess(ctx, storage, scope) : { assessed: 0 };
+  const usage = { assessed: 0 };
   const ingested = reason === "maintenance" ? { pending: false, saved: 0 }
     : await forkOrganizer.run(ctx, storage, scope, reason, reason !== "boundary", ctx.input?.snapshotId, ctx.input?.boundaryId);
   if (ingested.pending || reason === "boundary") return { ...ingested, usage };
@@ -194,7 +196,7 @@ async function recover(ctx) {
       && storage.db.prepare("SELECT 1 FROM embedding_receipts WHERE chat_id=? AND collection=? LIMIT 1").get(chatId, retrieval.COLLECTION);
     if (due && (forks || changes?.items.length || live.job || get(storage, `plus:organizer-batch:${chatId}`) || ["scheduled", "maintenance"].includes(due))
       && (forks || (live.failures || 0) < 5 && !(live.retryAt > Date.now()))) await queue("dream");
-    if (live.settings.enabled && assessment.pending(storage, target).length) await queue("assess");
+    if (!forks && live.settings.enabled && assessment.pending(storage, target).length) await queue("assess");
     if (profileReview.shouldQueue(storage, target, live, sourceChanges?.upper)) await queue("observations");
     const indexRetry = get(storage, `plus:indexRetry:${chatId}`, 0);
     const profileDue = require("./unified-profile-migration.cjs").pending(storage, target);

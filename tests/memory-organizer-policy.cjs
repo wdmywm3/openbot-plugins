@@ -405,6 +405,88 @@ const empty = () => ({ facts: [], topics: [] });
     forkRetries.failed(storage, retrying.scope, "prepared-write", Error("receipt still lost"));
     forkRetries.reopenPrepared(storage, retrying.scope, "prepared-write", "fresh-boundary");
     assert.equal(forkRetries.ready(storage, retrying.scope, "prepared-write"), false, "the same new boundary cannot reset its retry delay");
+
+    const usageChat = harness("fork-usage");
+    usageChat.add("帮我查一下今天的咖啡预算。");
+    usageChat.messages.push({ id: "usage-bot-1", seq: 2, version: "v2", createdAt: Date.now(), direction: "out", source: "agent",
+      networkStatus: "sent", sender: { id: "bot", isBot: true }, content: "记得你喜欢拿铁，预算按去年的 30 元算。" });
+    usageChat.messages.push({ id: "usage-correction", seq: 3, version: "v3", createdAt: Date.now(), direction: "in", source: "chat",
+      sender: { id: "alice", name: "阿明", isBot: false }, content: "你记错了，今年预算已经改了。" });
+    const usageActor = { ...usageChat.scope, id: "plugin:memory", permissions: ["memory:read", "memory:write", "memory:manage"], canReadChat: id => id === usageChat.scope.chatId };
+    const usedMem = repo.memory(usageActor, { action: "create", requestKey: "u-used", record: { content: "喜欢拿铁", status: "active" } });
+    const misappliedMem = repo.memory(usageActor, { action: "create", requestKey: "u-mis", record: { content: "去年咖啡预算 30 元", status: "active" } });
+    const unusedMem = repo.memory(usageActor, { action: "create", requestKey: "u-unused", record: { content: "周末去爬山", status: "active" } });
+    const memoryRefs = [usedMem, misappliedMem, unusedMem].map(item => ({ id: item.id, revision: item.revision }));
+    const usageSnapshots = [{ id: "usage-seg-1", boundary: "segment", at: Date.now() }];
+    const usageCaptured = [], queuedModes = [];
+    let failUsageCommit = true;
+    const baseMemory = usageChat.ctx.api.memory;
+    usageChat.ctx.api.memory = async input => {
+      if (input.action === "batch" && failUsageCommit) { failUsageCommit = false; throw Error("usage receipt lost"); }
+      return baseMemory({ ...input, chatId: usageChat.scope.chatId });
+    };
+    usageChat.ctx.api.getCapabilities = async () => ({ features: { unifiedMemory: true, persistentContextItems: true, visibleContextItems: true, sourceHead: true, conversationForks: true, memoryUsage: true } });
+    usageChat.ctx.api.jobs = async input => { if (input.action === "start") queuedModes.push(input.input?.mode); return { id: input.requestKey, status: "queued" }; };
+    usageChat.ctx.api.conversationForks = async req => {
+      if (req.action === "list") return { snapshots: usageSnapshots };
+      if (req.action === "sources") {
+        const offset = req.offset || 0;
+        if (req.id === "usage-multipage") {
+          return offset === 0
+            ? { items: usageChat.messages.slice(0, 2), memoryRefs, nextOffset: 2 }
+            : { items: usageChat.messages.slice(2), memoryRefs, nextOffset: null };
+        }
+        return { items: usageChat.messages, memoryRefs: [...memoryRefs, memoryRefs[0]], nextOffset: null };
+      }
+      usageCaptured.push(req);
+      assert.deepEqual(req.branches.map(b => b.key), ["facts", "profiles", "memes", "experience"]);
+      return { results: req.branches.map(b => ({ key: b.key, output: JSON.stringify(b.key === "facts" ? {
+        facts: req.id === "usage-seg-1" ? [{ kind: "fact", content: "今年咖啡预算已经调整",
+          evidence: [{ id: "usage-correction", quote: "今年预算已经改了。" }],
+          retention: { basis: "explicit", reason: "用户明确说明预算已变更，后续按新预算计算。" } }] : [],
+      } : b.key === "experience" ? {
+        records: [],
+        memoryUsages: [
+          { id: usedMem.id, revision: usedMem.revision, outcome: "used", evidenceId: "usage-bot-1" },
+          { id: misappliedMem.id, revision: misappliedMem.revision, outcome: "misapplied", evidenceId: "usage-correction" },
+          { id: unusedMem.id, revision: unusedMem.revision, outcome: "used", evidenceId: "usage-correction" },
+          { id: "missing-id", revision: 1, outcome: "used", evidenceId: "usage-bot-1" },
+        ],
+      } : {}) })) };
+    };
+    usageChat.ctx.api.generate = async () => { throw Error("fork-capable host must not invoke standalone generate for usage assessment"); };
+    save(storage, usageChat.scope, { settingsOverride: { enabled: true, idleMinutes: 5 }, nextRun: Date.now() + 60000, maintenanceNextRun: Date.now() + 60000 });
+    await runtime.beforeModel({ ...usageChat.ctx, dataRoot: root, message: { id: "bm-1", chatId: usageChat.scope.chatId, content: "测试" },
+      hook: { requestId: "bm-1", messages: [], inputMessages: [], visibleContextItems: [{ state: "active", resource: { type: "memory", id: usedMem.id, revision: usedMem.revision } }] } });
+    await runtime.afterModel({ ...usageChat.ctx, dataRoot: root, message: { id: "bm-1", chatId: usageChat.scope.chatId }, hook: { requestId: "bm-1" } });
+    assert.equal(get(storage, `plus:turn:${usageChat.scope.chatId}:bm-1`), null, "fork-capable host skips recording plus:turn backlog");
+    put(storage, `plus:turn:${usageChat.scope.chatId}:legacy-turn`, { delivered: true, answerMessageId: "usage-bot-1", memories: memoryRefs });
+    usageChat.ctx.api.sources = async input => input.action === "scopes" ? { scopes: [{ chatId: usageChat.scope.chatId }] } : { items: [], upper: 3, nextCursor: null };
+    await runtime.recover({ ...usageChat.ctx, dataRoot: root, input: {} });
+    assert(!queuedModes.includes("assess"), "recover does not queue standalone assess when conversationForks is available");
+    const usageDreamCtx = { ...usageChat.ctx, dataRoot: root, message: { chatId: usageChat.scope.chatId }, input: { mode: "dream", snapshotId: "usage-seg-1" } };
+    await assert.rejects(runtime.process(usageDreamCtx), /usage receipt lost/);
+    assert.equal(get(storage, `plus:score:${usedMem.id}:${usedMem.revision}`), null, "failed commit does not record partial usage scores");
+    put(storage, forkRetries.key(usageChat.scope), get(storage, forkRetries.key(usageChat.scope), []).map(item => ({ ...item, retryAt: 0 })));
+    await runtime.process(usageDreamCtx);
+    assert.equal(usageCaptured.length, 1);
+    assert.match(usageCaptured[0].branches.find(b => b.key === "experience").instruction, new RegExp(usedMem.id));
+    assert.deepEqual(get(storage, `plus:score:${usedMem.id}:${usedMem.revision}`), { selected: 1, used: 1, misapplied: 0, updatedAt: get(storage, `plus:score:${usedMem.id}:${usedMem.revision}`).updatedAt });
+    assert.deepEqual(get(storage, `plus:score:${misappliedMem.id}:${misappliedMem.revision}`), { selected: 1, used: 0, misapplied: 1, updatedAt: get(storage, `plus:score:${misappliedMem.id}:${misappliedMem.revision}`).updatedAt });
+    assert.deepEqual(get(storage, `plus:score:${unusedMem.id}:${unusedMem.revision}`), { selected: 1, used: 0, misapplied: 0, updatedAt: get(storage, `plus:score:${unusedMem.id}:${unusedMem.revision}`).updatedAt });
+    assert.equal(get(storage, `plus:turn:${usageChat.scope.chatId}:legacy-turn`).assessed, true);
+    assert.equal(get(storage, `plus:turn:${usageChat.scope.chatId}:legacy-turn`).viaFork, true);
+    await require("../plugins/memory/unified-assessment.cjs").syncUsage({ ...usageChat.ctx, dataRoot: root }, storage, usageChat.scope);
+    assert.equal(repo.memory(usageActor, { action: "read", id: usedMem.id }).item.successfulRecallCount, 1);
+
+    usageChat.add("补充一条新消息让多页快照再次推进。");
+    usageChat.messages.push({ id: "usage-bot-2", seq: 5, version: "v5", createdAt: Date.now(), direction: "out", source: "agent",
+      networkStatus: "sent", sender: { id: "bot", isBot: true }, content: "收到，已经记下了。" });
+    usageSnapshots.push({ id: "usage-multipage", boundary: "segment", at: Date.now() + 10 });
+    const multiCtx = { ...usageChat.ctx, dataRoot: root, message: { chatId: usageChat.scope.chatId }, input: { mode: "dream", snapshotId: "usage-multipage" } };
+    await runtime.process(multiCtx);
+    await runtime.process(multiCtx);
+    assert.equal(get(storage, `plus:score:${usedMem.id}:${usedMem.revision}`).selected, 2, "multi-page fork snapshot increments selected only once");
     console.log("Memory organizer policy: wake/segment/compaction boundaries, three attempts per round, fresh-boundary recovery, cancellation, daily Dream, evidence and idempotent receipts passed.");
   } finally {
     prompts.build = originalBuild; close(); db.close();
