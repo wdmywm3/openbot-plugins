@@ -106,7 +106,7 @@
     {
       "id": "bilibili-explorer",
       "name": "B站小管家",
-      "version": "1.16.7",
+      "version": "1.16.8",
       "description": "浏览 B 站、互动与分享，管理收藏并保留阅读笔记",
       "category": "subscription",
       "main": "./index.js",
@@ -144,17 +144,17 @@
         ],
         "hasBackgroundAgent": true
       },
-      "ref": "b5adbcf3563c1201fca2b76e16c968a694a6f0f5",
+      "ref": "de31586d53e2fa7a5d3a90236eed056b63d9e810",
       "files": [
         {
           "path": "MEDIA.md",
-          "size": 10748,
-          "sha256": "3cd860c6092cc70cb925c5ddeb66bb8d404eb8a54b9b4202e34250974cd96ac8"
+          "size": 10744,
+          "sha256": "9c85f9fdd2702f040abf74d15abefed372b0200ed4a533d72b5cd1bce1c07501"
         },
         {
           "path": "index.js",
-          "size": 233159,
-          "sha256": "d23e5c93d9a0a1f0d1bd91e22162ff07d0208face68ec063f5a1001d17cc3682"
+          "size": 233371,
+          "sha256": "d62b3b95489e07ee2ccb5146ba0df4a40bb044ce2269611c4a9c7619cbda80c3"
         },
         {
           "path": "media-mcp/launch.py",
@@ -173,13 +173,13 @@
         },
         {
           "path": "plugin.json",
-          "size": 70978,
-          "sha256": "c1f9a407dc45513a42e3f80afc8a9b4247e9805c4dd85a901961e9e96c5989d1"
+          "size": 71032,
+          "sha256": "ef3eb018dc211bcc5b6f8c007dcef639d19690c6ede62cf5cd8e65eaa366588b"
         },
         {
           "path": "skills/bilibili-butler/SKILL.md",
-          "size": 9832,
-          "sha256": "b217e712598919bbb9ce0a13d20c136420bb69b19ef8a1b13bbdf01418ed848d"
+          "size": 9856,
+          "sha256": "f4b13ba084f23126e60ac1b320ba3b26fb251cc1f73291c85afcc4e4f7da3186"
         },
         {
           "path": "skills/bilibili-butler/references/commands.md",
@@ -193,15 +193,15 @@
         },
         {
           "path": "skills/explore-videos/SKILL.md",
-          "size": 7445,
-          "sha256": "029e6bb7d3d7965ea8bed07ce46481bac6b23d16373cd613bd4deea13837a9f9"
+          "size": 7459,
+          "sha256": "dc8eb4f31eae69318f08ab499666ce8c4105a402ec4bca6a14158816f6960d87"
         }
       ]
     },
     {
       "id": "computer-use",
       "name": "电脑操作",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "description": "操作本机 Windows 应用，读取窗口、点击控件、填写文字并核对结果。",
       "category": "utility",
       "main": "index.js",
@@ -211,7 +211,7 @@
         "agent"
       ],
       "metadata": {
-        "usage": "实例主人可在 QQ 私聊或群聊中指定应用和任务，例如给已打开的记事本填写文字。需要时可请求窗口截图。",
+        "usage": "实例主人可在私聊或群聊中指定应用和任务，例如给已打开的记事本填写文字。需要时可请求窗口截图。",
         "platforms": [],
         "requirements": [
           "Windows x64，OpenBot 与目标窗口位于同一已登录的交互桌面。",
@@ -226,12 +226,12 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "5b94fc62375af6c12dc3cf5546f0ca94221a170e",
+      "ref": "de31586d53e2fa7a5d3a90236eed056b63d9e810",
       "files": [
         {
           "path": "README.md",
-          "size": 2188,
-          "sha256": "0347c4612cf1c034784800793225c586e7ae6711d41238f640c832d1605a193a"
+          "size": 2184,
+          "sha256": "0ab7c36d985145a3b2c83829bac4e369d37ecdb9661fc65ae2f4bc3b16e2ecf2"
         },
         {
           "path": "desktop_server.py",
@@ -240,8 +240,8 @@
         },
         {
           "path": "index.js",
-          "size": 4398,
-          "sha256": "50121e5b05b52819f67e5628507298ba90d5e16b042ea594a95e8a6ab7936500"
+          "size": 4414,
+          "sha256": "373bbb19a4e6895632126b1c96bfe91b063b564b156f1cbfd9ccde0a6014a0d2"
         },
         {
           "path": "mcp.json",
@@ -250,8 +250,8 @@
         },
         {
           "path": "plugin.json",
-          "size": 7018,
-          "sha256": "bf12b18920c492e94c073f7df9aa600bcee7cadf07bce76d28118d1265db4624"
+          "size": 10050,
+          "sha256": "140a32a42814c1ece1a9a12a7d0556067e11fa4e83955bb6782db440107fa42d"
         },
         {
           "path": "requirements.lock",
@@ -268,7 +268,7 @@
     {
       "id": "content-monitor",
       "name": "内容监控",
-      "version": "1.1.4",
+      "version": "1.1.5",
       "description": "后台监控 Bilibili UP 主和 RSS/Atom Feed，并主动推送到指定聊天",
       "category": "subscription",
       "main": "index.js",
@@ -285,7 +285,8 @@
         "platforms": [
           "napcat",
           "qqbot",
-          "wechat"
+          "wechat",
+          "feishu"
         ],
         "requirements": [],
         "changelog": "读取 B 站动态或直播状态失败时，显示对应操作和服务返回的错误码。",
@@ -295,7 +296,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "ec489ee1bc4bd273cd1b527fe6f0a4c919e75523",
+      "ref": "de31586d53e2fa7a5d3a90236eed056b63d9e810",
       "files": [
         {
           "path": "index.js",
@@ -304,15 +305,15 @@
         },
         {
           "path": "plugin.json",
-          "size": 6898,
-          "sha256": "edbb2e3d58393fe453a6c2e162101de0155ada7f4902683a1df9b722b5b851f7"
+          "size": 6914,
+          "sha256": "63556b6c7101192fe216be749d8602e4748b4d922cb5a6c1de2b6b21e0c69d4b"
         }
       ]
     },
     {
       "id": "daily-checkin",
       "name": "每日签到",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "description": "按群或私聊记录每日签到、连续天数和积分排行",
       "category": "community",
       "main": "index.js",
@@ -324,7 +325,8 @@
         "usage": "/checkin 每日签到\n/checkinrank 查看当前会话签到排行",
         "platforms": [
           "napcat",
-          "qqbot"
+          "qqbot",
+          "feishu"
         ],
         "requirements": [
           "需要支持 api.updateState 的 OpenBot 版本"
@@ -335,7 +337,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "90c53e6e0c65ed98ac0da3de3e72bb0425bf9bba",
+      "ref": "de31586d53e2fa7a5d3a90236eed056b63d9e810",
       "files": [
         {
           "path": "index.js",
@@ -344,15 +346,15 @@
         },
         {
           "path": "plugin.json",
-          "size": 2925,
-          "sha256": "9eaf1b38d4bb771a4ff5a3b0179b9d1b85a11d81f069dac73aee38d533c171e9"
+          "size": 2941,
+          "sha256": "2fc7dbdfecd0e44262b114bce046857144470f2e173697e7f6cdaf648d2ff750"
         }
       ]
     },
     {
       "id": "dice-maiden",
       "name": "骰娘",
-      "version": "1.3.4",
+      "version": "1.3.5",
       "description": "通用/暗骰、丰富骰式、CoC 7 版检定、对抗检定、角色卡和疯狂症状",
       "category": "entertainment",
       "main": "index.js",
@@ -365,18 +367,19 @@
         "usage": "/roll 通用掷骰，例如 .d50、.rd50、.rd 50、/r2d6+1 攻击或 .r3#d20\n/ra CoC 7 版检定，例如 .ra 侦查 60 或 .ra b1 侦查\n/rh 暗骰；群聊中将结果私聊发送给掷骰者\n/rav CoC 对抗检定，例如 .rav 侦查 60 潜行 45\n/coc 兼容的 CoC 百分骰检定，例如 /coc 60 b1\n/sc 理智检定，例如 .sc 1/1d6 60\n/st 设置或查看本群角色卡，例如 .st 侦查 60 SAN 70\n/en CoC 技能成长检定，例如 .en 侦查\n/ti 抽取临时疯狂症状\n/li 抽取总结性疯狂症状\n/cocchar 生成 CoC 7 版角色属性\n/d20 D20 优势或劣势检定，例如 /d20 adv +3；直接 .d20 会返回基础骰点\n/dset 设置当前群或私聊的默认骰式\n/dicestats 查看当前群或私聊的掷骰统计\n/dicehelp 查看骰娘命令",
         "platforms": [
           "napcat",
-          "qqbot"
+          "qqbot",
+          "feishu"
         ],
         "requirements": [
-          "群聊暗骰需要能向群成员发起私聊的 QQ 实例。"
+          "群聊暗骰需要能向群成员发起私聊的实例。"
         ],
-        "changelog": "群聊暗骰使用统一 QQ 网关发送。",
+        "changelog": "群聊暗骰优先通过通用私聊接口发送，保留 QQ 网关回退。",
         "components": [
           "commands"
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "90c53e6e0c65ed98ac0da3de3e72bb0425bf9bba",
+      "ref": "de31586d53e2fa7a5d3a90236eed056b63d9e810",
       "files": [
         {
           "path": "README.md",
@@ -385,13 +388,13 @@
         },
         {
           "path": "index.js",
-          "size": 39356,
-          "sha256": "d4ae0084aae8235f1fa3f86700e4681317b0b479fa12857013797ade5c0d0983"
+          "size": 40059,
+          "sha256": "0d347fcf6c7a388ad72f6e0bb0f863b5f62bffdb134a65fe2a0b4659f1d813be"
         },
         {
           "path": "plugin.json",
-          "size": 7604,
-          "sha256": "78c564b2857bc794e069eb3a349faa35e965619d4595abee106c942158809678"
+          "size": 7632,
+          "sha256": "c118fe401349ee56c155f8bf921fb706f52458f1632affe5ffca7c9bf3ab0ad5"
         }
       ]
     },
@@ -436,7 +439,7 @@
     {
       "id": "group-digest",
       "name": "群聊总结",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "description": "调用机器人 Agent 总结当前群聊中的近期消息",
       "category": "ai",
       "main": "index.js",
@@ -447,7 +450,8 @@
         "usage": "/groupsummary [关注点]：由当前聊天的 Agent 根据已有上下文总结主要话题、结论与待办。",
         "platforms": [
           "napcat",
-          "qqbot"
+          "qqbot",
+          "feishu"
         ],
         "requirements": [
           "使用实例或群聊当前 Agent 与模型；不单独运行后台模型"
@@ -458,24 +462,24 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "90c53e6e0c65ed98ac0da3de3e72bb0425bf9bba",
+      "ref": "de31586d53e2fa7a5d3a90236eed056b63d9e810",
       "files": [
         {
           "path": "index.js",
-          "size": 395,
-          "sha256": "9434158e8b94d3801eb52734ead9b193c924b23977f175f81cc39e9c553e8dc7"
+          "size": 394,
+          "sha256": "c436cf9bc30b6293739432095262d50ad0d28f9cf9e19dc9dab696327fb4edab"
         },
         {
           "path": "plugin.json",
-          "size": 2315,
-          "sha256": "f32f35ff6824bd5fc4bce8088ddd43528e1fe8464299c59b1d9809b1c26f4eaa"
+          "size": 2331,
+          "sha256": "11f1f7beb0258707431d66943d01accd5a1bf21c882c06537aa8925edff0d775"
         }
       ]
     },
     {
       "id": "image-studio",
       "name": "画图",
-      "version": "0.6.9",
+      "version": "0.6.10",
       "description": "生成图片或动图，可用多张参考图改图，也可让角色模仿参考图中的表情和动作。",
       "category": "utility",
       "main": "index.js",
@@ -497,7 +501,8 @@
         "usage": "描述想画的图片或提出改图要求。单独开启自拍后，会优先使用当前角色的人设图。",
         "platforms": [
           "napcat",
-          "qqbot"
+          "qqbot",
+          "feishu"
         ],
         "requirements": [
           "请先将 OpenBot 更新至支持补发旧图的版本，再更新本插件。",
@@ -510,12 +515,12 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "c145048df35a9854542f0fd0e9c5031f728498f9",
+      "ref": "de31586d53e2fa7a5d3a90236eed056b63d9e810",
       "files": [
         {
           "path": "README.md",
-          "size": 9989,
-          "sha256": "0f4953fb1479d284db4b30e2b58925fadd6c6b2e9827d07595c38419df0b6864"
+          "size": 9986,
+          "sha256": "c179b4458ed35c753350391d01d72d402884112ffcf61b87d7083993e93ff695"
         },
         {
           "path": "index.js",
@@ -524,8 +529,8 @@
         },
         {
           "path": "plugin.json",
-          "size": 27575,
-          "sha256": "44baad384bda7a30b20d34cd6088293e67d0382925dbb48bd123c88381775530"
+          "size": 27988,
+          "sha256": "a3b5f281ad00f8fc9e6283e3b16110ed72b5caa9b200ac86667eac83a49a7e34"
         },
         {
           "path": "skills/gpt-image/LICENSE.txt",
@@ -544,8 +549,8 @@
         },
         {
           "path": "skills/imagegen/SKILL.md",
-          "size": 10057,
-          "sha256": "32373c0175ec9ad8f7a55afe4d8a69fb9c307d4054272ad3f4b3387cd895a559"
+          "size": 10167,
+          "sha256": "8800ce330776183a1a507b5c4cbf3f4c9382d64d839da06de7b3f03266e85041"
         },
         {
           "path": "skills/imagegen/references/prompting.md",
@@ -693,7 +698,7 @@
     {
       "id": "meme-library",
       "name": "表情包",
-      "version": "2.6.10",
+      "version": "2.6.11",
       "description": "管理聊天表情，自动识图，通过共享检索模型按语境选图。",
       "category": "entertainment",
       "main": "index.js",
@@ -740,7 +745,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "c145048df35a9854542f0fd0e9c5031f728498f9",
+      "ref": "de31586d53e2fa7a5d3a90236eed056b63d9e810",
       "files": [
         {
           "path": "README.md",
@@ -764,8 +769,8 @@
         },
         {
           "path": "index.js",
-          "size": 84021,
-          "sha256": "afa903a80f154024dae771dc6ce541126cd0bf4f0b449d1ab882ab0f841315b7"
+          "size": 84585,
+          "sha256": "03d7b526b12b8d916d94b980b589883bc420f1c72d178e48ca765900590427b8"
         },
         {
           "path": "mcp.json",
@@ -784,18 +789,18 @@
         },
         {
           "path": "plugin.json",
-          "size": 24600,
-          "sha256": "acd7070e47953ffcd8eadedf6d38fc3cd40a8fe1fe1af2adedcfefdd6bddcfeb"
+          "size": 24633,
+          "sha256": "585c9a244fe473076b295fef52b20b65effd534e890c9dbd61190800923a54b2"
         },
         {
           "path": "skills/stickers/SKILL.md",
-          "size": 1949,
-          "sha256": "10cb48518c601a419bbc961aec560e316bc2438c553d26c7f3be87bcc0cf94f0"
+          "size": 1996,
+          "sha256": "603a9e67764756dae39c00673b4b98c2242cfb4dc736d45fb66db9a102002bc6"
         },
         {
           "path": "ui/app.js",
-          "size": 10207,
-          "sha256": "37dd6da40ee502dea7ad5ea1705ab7db2475c86ef3f174b024e84b5e6e48927a"
+          "size": 10455,
+          "sha256": "16849b662917f4e320f1b737bc491eaa95e43902d6748725f9a420f2361732fd"
         },
         {
           "path": "ui/index.html",
@@ -809,8 +814,8 @@
         },
         {
           "path": "ui/panel.js",
-          "size": 17895,
-          "sha256": "65a02bf0f44963b9df2879d57cc9362b21ede291579db998595fda6577cee5b0"
+          "size": 17897,
+          "sha256": "d59925f18d45f62f6c97ea4a237eb10dd6742b8b3d9be2fea1fb4d491f081f0d"
         },
         {
           "path": "ui/style.css",
@@ -822,7 +827,7 @@
     {
       "id": "memory",
       "name": "记忆 Plus",
-      "version": "2.6.18",
+      "version": "2.6.19",
       "description": "为统一记忆提供自动召回、人物画像、主题知识、常驻记忆和 Dream 整理。",
       "category": "assistant",
       "main": "index.js",
@@ -867,7 +872,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "f3b6e44cb4aec6dfae4cc2234ecc252bb1f8eadb",
+      "ref": "de31586d53e2fa7a5d3a90236eed056b63d9e810",
       "files": [
         {
           "path": "README.md",
@@ -876,8 +881,8 @@
         },
         {
           "path": "followup-runtime.cjs",
-          "size": 5826,
-          "sha256": "6a096cae63251edf90ba3090e63cbdb5042bf3c43090422e8e2e93aba182a2f5"
+          "size": 5841,
+          "sha256": "b8fd42b5bf55a67ae991e2c6ee1d282335cf9a66e6394dcfdfe9a61b3865ce9c"
         },
         {
           "path": "image-indexing.cjs",
@@ -921,8 +926,8 @@
         },
         {
           "path": "lib/context/task-activity-index.cjs",
-          "size": 7920,
-          "sha256": "9aa828c3881ce78acdf17c8a603486ca0c76f04e763acf4c96442d4c7d6ab980"
+          "size": 8298,
+          "sha256": "aee73d8c338f5240534c12f82d9f4c8f0ef960b8942f7efa0e66d06cb137d0c2"
         },
         {
           "path": "lib/features/channels/channel-document-file-lock.cjs",
@@ -956,8 +961,8 @@
         },
         {
           "path": "lib/features/channels/channel-dream-followups.cjs",
-          "size": 5570,
-          "sha256": "c2a6de11dae0940ea94dee0b3b3f2877b777f5699c30884b1d592c4e1e3c3c88"
+          "size": 5598,
+          "sha256": "e2fcc50596b3d6f0b4bb34f840c660c0aac1a767eaa519b0dc82dd86d6f63a5e"
         },
         {
           "path": "lib/features/channels/channel-dream-record-selection.cjs",
@@ -981,8 +986,8 @@
         },
         {
           "path": "lib/features/channels/channel-member-memory-statement.cjs",
-          "size": 8606,
-          "sha256": "f74ac034c1df54014cc275320372035696680fdc3e1f8637d183f5615d9c3042"
+          "size": 8757,
+          "sha256": "61b5b1263aa18f8149b5837dbed44cb45d3b982715c7b785039db8295893c43b"
         },
         {
           "path": "lib/features/channels/channel-memory-policy.cjs",
@@ -996,8 +1001,8 @@
         },
         {
           "path": "lib/features/channels/channel-memory-rules.cjs",
-          "size": 1824,
-          "sha256": "ce4f4f544314ed71a8a5359b14ed57ba21c296ec4f33f4bb416043ab58036013"
+          "size": 1844,
+          "sha256": "ca1bc6d953b77f51d6d07ad27dbf33f03b19bba663ac0720936d8463486ebdd9"
         },
         {
           "path": "lib/features/channels/channel-memory-service.cjs",
@@ -1006,8 +1011,8 @@
         },
         {
           "path": "lib/features/channels/channel-memory-write.cjs",
-          "size": 13948,
-          "sha256": "84e5659f1391af7e2be2d066cf4e6c6d672df9d1fdd38dcc614d7e18ec33d5ef"
+          "size": 13968,
+          "sha256": "bea7593a59b4f81d9df243836955fb13c9bb31235ff9b79700d52759747ecc9d"
         },
         {
           "path": "lib/features/channels/channel-recall-input.cjs",
@@ -1041,8 +1046,8 @@
         },
         {
           "path": "plugin.json",
-          "size": 16051,
-          "sha256": "9348b86db32bc0cab5ea8e744f237b2ca9fe7116e7f8441736a630881632da6e"
+          "size": 17386,
+          "sha256": "d2f4cb47175c27026eb3607da48cc520e1fe910dcbcd4cf78b2ae27480f749f8"
         },
         {
           "path": "process.cjs",
@@ -1066,18 +1071,18 @@
         },
         {
           "path": "skills/memory/SKILL.md",
-          "size": 9166,
-          "sha256": "685eecf96516d0b7313c11b15caae56892bbe4a8b7503605618774cfef8bafb4"
+          "size": 9411,
+          "sha256": "357f104a2ca9b0d9be2d2b7a9fb842e3843d07e1dde3262f5cd38929fb2aea0f"
         },
         {
           "path": "source-retrieval.cjs",
-          "size": 9041,
-          "sha256": "21a62747b9d4cef105c3b7f61fe6edf619d5044dc58b7f2fe2d123ea3e218723"
+          "size": 13112,
+          "sha256": "a16c089fcdf36a263ee375c0a769f407163878ab885fa44cf0f96df18cad8dea"
         },
         {
           "path": "sources.cjs",
-          "size": 4499,
-          "sha256": "bc3b80b0617661150c88e0b44db881c7ad6fcf62bd4c8ec432a556cb05433c11"
+          "size": 4514,
+          "sha256": "02f164622c2099dc66c75307d8550871efbd8f3dc0a7b2c929a5bc9cb066c774"
         },
         {
           "path": "storage.cjs",
@@ -1086,8 +1091,8 @@
         },
         {
           "path": "ui/app.js",
-          "size": 10966,
-          "sha256": "76cc5cd6a2879c8dccab00284b7d6f0ffb0a169bfe5d1dc77e2351f3cc5cb627"
+          "size": 11442,
+          "sha256": "709fe29ad5ad325a85bbe2cf236b2c168a8cfcac17cdb425ef5418bbef237c9f"
         },
         {
           "path": "ui/details.html",
@@ -1101,8 +1106,8 @@
         },
         {
           "path": "ui/index.html",
-          "size": 2246,
-          "sha256": "984cb2d65205602c7145a9129bf94718ad328d19496d2e21d2c2263b25ddda7c"
+          "size": 2325,
+          "sha256": "6c309929571a9ee3048e605875a793153d0e378b6dc92d6ff314cb3d4cf19167"
         },
         {
           "path": "ui/style.css",
@@ -1136,8 +1141,8 @@
         },
         {
           "path": "unified-dream.cjs",
-          "size": 24627,
-          "sha256": "61f64f85092f080a29e0a03e82303f06031c3af2d04637a22f59f9b6a4744b7c"
+          "size": 25758,
+          "sha256": "55fe611d73b5ec96a2fa7739b93f5d7cdf54832a5fd5f7d0077cab87c2ed8e59"
         },
         {
           "path": "unified-existing.cjs",
@@ -1156,13 +1161,13 @@
         },
         {
           "path": "unified-followup.cjs",
-          "size": 14079,
-          "sha256": "9b365892957c2428fd723506969ed3911194feba4e14cca9db02103bf9a94c56"
+          "size": 14094,
+          "sha256": "bf683d6127f0908638f3a25b8df1d88858ec7bcf2f10abe7e0e827212a88a342"
         },
         {
           "path": "unified-fork-organizer.cjs",
-          "size": 17007,
-          "sha256": "766e6ca0dd999782690b978fd88591586d65dc88b5037702a0f2ea566b78039b"
+          "size": 20129,
+          "sha256": "d84cb429924f8d2fc9a43c31fc7d2931c7765719b734c510fb87bdfc6b272776"
         },
         {
           "path": "unified-fork-retries.cjs",
@@ -1261,8 +1266,8 @@
         },
         {
           "path": "unified-runtime.cjs",
-          "size": 42992,
-          "sha256": "3882d1a2857485b4366794c71f0dc5e8e2818da4e9c64296a149874c0de2ff7d"
+          "size": 43909,
+          "sha256": "ebf8231b28a259cc82101a00dccf1481c69f989269dee8453ec753d638b15ab8"
         },
         {
           "path": "unified-scheduling.cjs",
@@ -1329,8 +1334,8 @@
     {
       "id": "personal-butler",
       "name": "私人管家",
-      "version": "0.5.5",
-      "description": "为 QQ 和微信聊天整理线索，结合既有记忆继续查证，并跟进有用发现和期限。",
+      "version": "0.5.6",
+      "description": "为 QQ、微信和飞书聊天整理线索，结合既有记忆继续查证，并跟进有用发现和期限。",
       "category": "utility",
       "main": "index.js",
       "permissions": [
@@ -1354,10 +1359,11 @@
         "usage": "",
         "platforms": [
           "QQ",
-          "微信"
+          "微信",
+          "飞书"
         ],
         "requirements": [
-          "QQ 实例在主人私聊使用。微信 iLink 需要支持绑定聊天授权和后台任务的 OpenBot 构建。"
+          "QQ 与飞书实例在主人私聊使用。微信 iLink 需要支持绑定聊天授权和后台任务的 OpenBot 构建。"
         ],
         "changelog": "后台整理与跟进模型调用遵循模型全局 maxTokens 配置，不再传递固定小上限。",
         "components": [
@@ -1367,69 +1373,71 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "f3b6e44cb4aec6dfae4cc2234ecc252bb1f8eadb",
+      "ref": "de31586d53e2fa7a5d3a90236eed056b63d9e810",
       "files": [
         {
           "path": "README.md",
-          "size": 4902,
-          "sha256": "ad235d5522a4e1c1d1d38f0b0f5acea6aebf3f5363b44aa2968e4445b0992a18"
+          "size": 4919,
+          "sha256": "d30b8833c1eef07b8811c0069337400b93fa059e5283e3c380fb45f7dd22e0c0"
         },
         {
           "path": "index.js",
-          "size": 112505,
-          "sha256": "861dc14125a646cda5a6429a791fe247ad7f6a1787ecaaec9a5bda8c971209a2"
+          "size": 112545,
+          "sha256": "ccbc3e1df64cc0eff1c5b324bc70562d6a128d7bb5c7540a644d352ebd37c65d"
         },
         {
           "path": "plugin.json",
-          "size": 6028,
-          "sha256": "16687412b80c09083e8517bf8a6a3d1c253a82a475c2356024165dbf38162109"
+          "size": 8175,
+          "sha256": "38c799a00c7ac4907226a85debab1aa211d470c2094d0eab755b148afd10c5b2"
         }
       ]
     },
     {
       "id": "random-toolbox",
       "name": "随机工具箱",
-      "version": "1.0.4",
+      "version": "1.0.5",
       "description": "抛硬币、随机数、选项抽取和群成员抽取",
       "category": "entertainment",
       "main": "index.js",
       "permissions": [
         "reply",
+        "group:members",
         "qq:get_group_member_list"
       ],
       "metadata": {
         "usage": "/coin 抛硬币\n/random 生成范围内的随机整数\n/choose 从多个选项中抽取一个\n/pickmember 随机抽取一名群成员",
         "platforms": [
           "napcat",
-          "qqbot"
+          "qqbot",
+          "feishu"
         ],
         "requirements": [
-          "群成员抽取需要当前 QQ 实例有权限读取群成员列表。"
+          "群成员抽取需要当前实例有权限读取群成员列表。"
         ],
-        "changelog": "通过统一 QQ 网关读取群成员，支持读取分多页返回的列表。",
+        "changelog": "优先通过通用群成员接口读取群成员，保留 QQ 网关回退，支持读取分多页返回的列表。",
         "components": [
           "commands"
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "90c53e6e0c65ed98ac0da3de3e72bb0425bf9bba",
+      "ref": "de31586d53e2fa7a5d3a90236eed056b63d9e810",
       "files": [
         {
           "path": "index.js",
-          "size": 3021,
-          "sha256": "da2a61555283a6c6b7acc0f15f2d83fc5db28cba33bfe211490dc7abc0d49dd7"
+          "size": 4027,
+          "sha256": "48fdc0e98c62b32e2da85c81b1e4fcc944f98fd4d4c9bce35b3113ef5b994b0c"
         },
         {
           "path": "plugin.json",
-          "size": 3065,
-          "sha256": "aed6f253ba2d7c7ec7d96178f0d187bf1c87f10e894dfaa8384dd95ea5530bb5"
+          "size": 3117,
+          "sha256": "f5492b2d4abb10164268a6a6b86d1791c1e65e3712940bb8b50dc8086e4641c4"
         }
       ]
     },
     {
       "id": "search",
       "name": "搜索",
-      "version": "0.3.4",
+      "version": "0.3.5",
       "description": "搜索并核对网页资料、按描述找参考图，或用聊天图片查出处。",
       "category": "utility",
       "main": "index.js",
@@ -1446,7 +1454,8 @@
         "usage": "启用插件后直接提问，或发送、引用图片询问出处。",
         "platforms": [
           "napcat",
-          "qqbot"
+          "qqbot",
+          "feishu"
         ],
         "requirements": [
           "需要 OpenBot 0.1.120 或更高版本。",
@@ -1459,7 +1468,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "b5adbcf3563c1201fca2b76e16c968a694a6f0f5",
+      "ref": "de31586d53e2fa7a5d3a90236eed056b63d9e810",
       "files": [
         {
           "path": "README.md",
@@ -1473,20 +1482,20 @@
         },
         {
           "path": "plugin.json",
-          "size": 15190,
-          "sha256": "d38af5a384257094276372647e45c794359292e77f12aee249c2c128783c9eff"
+          "size": 15268,
+          "sha256": "18ae79bde06e5bbc4576fcfaa615be7dfb4c956128b3b69e8c68abd335e9150e"
         },
         {
           "path": "skills/search/SKILL.md",
-          "size": 5132,
-          "sha256": "ad5711abb0b0d9942ab970ce531496745e7faa1c8098a1cb8407ecbdc9033cb5"
+          "size": 5225,
+          "sha256": "cfdfd6760d4f866a323d4849cf3405b1cd9e132c0ec249dab3b606c0e22a8579"
         }
       ]
     },
     {
       "id": "tool-workshop",
       "name": "工具工坊",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "description": "让 Bot 编写、试运行并保存可重复调用的 JavaScript 工具。",
       "category": "utility",
       "main": "index.js",
@@ -1503,7 +1512,8 @@
         "usage": "",
         "platforms": [
           "napcat",
-          "qqbot"
+          "qqbot",
+          "feishu"
         ],
         "requirements": [
           "请先安装 OpenBot 0.1.99 或更新版本，再更新本插件。需支持 scriptExecution 及所选的显式能力。"
@@ -1516,7 +1526,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "5b94fc62375af6c12dc3cf5546f0ca94221a170e",
+      "ref": "de31586d53e2fa7a5d3a90236eed056b63d9e810",
       "files": [
         {
           "path": "README.md",
@@ -1530,8 +1540,8 @@
         },
         {
           "path": "plugin.json",
-          "size": 6260,
-          "sha256": "a6f2c4f3ece260892471a2762bc9975f400e880486b901670d2c83f9bdad4ce9"
+          "size": 6280,
+          "sha256": "80065f5c74218596d1eafffd91c5b927fa566971fb752ca56c63eafb537852ad"
         },
         {
           "path": "skills/tool-workshop/SKILL.md",
