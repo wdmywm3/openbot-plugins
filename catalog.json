@@ -475,7 +475,7 @@
     {
       "id": "image-studio",
       "name": "画图",
-      "version": "0.6.7",
+      "version": "0.6.8",
       "description": "生成图片或动图，可用多张参考图改图，也可让角色模仿参考图中的表情和动作。",
       "category": "utility",
       "main": "index.js",
@@ -510,7 +510,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "b5adbcf3563c1201fca2b76e16c968a694a6f0f5",
+      "ref": "6994e14bc0260ccd6b5d12e339f8ada4d158889f",
       "files": [
         {
           "path": "README.md",
@@ -525,7 +525,7 @@
         {
           "path": "plugin.json",
           "size": 27456,
-          "sha256": "08e9dc1d6847e64b8b0d3e83105538bf1897b123050e03858bf91114d11c90e4"
+          "sha256": "46b0a9734a0294b393cd51491cfa651d857152343d1d52b4da49ddb18a4dd4cb"
         },
         {
           "path": "skills/gpt-image/LICENSE.txt",
@@ -544,8 +544,8 @@
         },
         {
           "path": "skills/imagegen/SKILL.md",
-          "size": 6890,
-          "sha256": "91c094299fa9b6e6ce5932173a65c5bcfe13ae0eebeddb24bd47197e40b315e2"
+          "size": 9498,
+          "sha256": "46f744b8be37540427b3f4e9b838b299cf314a4493ec4df6fcba4517a1bc5c3b"
         },
         {
           "path": "skills/imagegen/references/prompting.md",
@@ -564,8 +564,8 @@
         },
         {
           "path": "skills/imagegen/references/tool-use.md",
-          "size": 4853,
-          "sha256": "0c39f9604e6e977bce2b30ae91f0191fa996e11bb4e3669bb0141a22abb93d34"
+          "size": 5290,
+          "sha256": "612b177d19309929b00e11a9213e88d89f827398f260be5c7b3c6eb370dee632"
         },
         {
           "path": "ui/reference.css",
