@@ -21,6 +21,27 @@ if (fs.existsSync(filename)) {
     const manifest = JSON.parse(execFileSync("git", ["show", `${entry.ref}:plugins/${entry.id}/plugin.json`], { cwd: root }));
     assert.equal(entry.version, manifest.version);
     assert.deepEqual(entry.permissions, manifest.extensions?.["com.openbot"]?.permissions || manifest.permissions);
+    const ext = manifest.extensions?.["com.openbot"];
+    const model = ext?.dependencies?.modelFiles;
+    if (model) {
+      assert.ok(ext.requiredFeatures.includes("pluginModelFiles"));
+      if (model.repository || model.revision) {
+        assert.match(model.repository, /^[\w-]+\/[\w.-]+$/);
+        assert.match(model.revision, /^[a-f0-9]{40}$/);
+      } else {
+        assert.ok(ext.requiredFeatures.includes("pluginLocalModelFiles"));
+      }
+      for (const file of model.files) {
+        assert.ok(Number.isSafeInteger(file.size) && file.size > 0);
+        assert.match(file.sha256, /^[a-f0-9]{64}$/);
+        assert.ok(!entry.files.some(item => item.sha256 === file.sha256), `${entry.id} bundles model file ${file.path}`);
+      }
+    }
+    if (entry.id === "maj-tile-reader") {
+      assert.ok(model?.repository, "Mahjong installation needs a downloadable model");
+      assert.deepEqual(model.files.map(f => f.path).sort(), ["config.json", "model.onnx", "preprocessor_config.json"]);
+      assert.ok(!entry.files.some(file => /\.(onnx|bin|safetensors|pt|pth)$/i.test(file.path)));
+    }
   }
   for (const entry of catalog.personas || []) {
     assert.match(entry.ref, /^[a-f0-9]{40}$/);

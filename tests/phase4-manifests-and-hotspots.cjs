@@ -37,7 +37,7 @@ async function checkManifests() {
     }
   }
 
-  assert.equal(toolCount, 82, "expected 82 declared tools across all plugin manifests");
+  assert.equal(toolCount, 83, "expected 83 declared tools across all plugin manifests");
   for (const name of ["watch/watch_start", "watch/watch_zoom", "bilibili-explorer/scan", "bilibili-explorer/classify"]) {
     const tool = specialTools.get(name);
     assert.ok(tool, `missing expected tool ${name}`);
