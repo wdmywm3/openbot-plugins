@@ -890,7 +890,7 @@
     {
       "id": "memory",
       "name": "记忆 Plus",
-      "version": "2.7.0",
+      "version": "2.7.1",
       "description": "为统一记忆提供自动召回、人物画像、主题知识、常驻记忆、技能学习和公开资料查证。",
       "category": "assistant",
       "main": "index.js",
@@ -927,7 +927,7 @@
           "请先安装 OpenBot 0.2.7 或支持技能学习和只读查证的兼容版本。",
           "查证公开资料需要在当前聊天启用并授权搜索插件。"
         ],
-        "changelog": "群聊和主人私聊可从本聊天的原话和记忆中学习通用技能。技能可跨群使用，记忆留在原聊天。查证公开资料时先普通搜索，必要时再深入调查。",
+        "changelog": "追问时能接上此前实际送达的回答。兼容新旧回执，跳过未发送的草稿和工具执行说明。",
         "components": [
           "hooks",
           "tools",
@@ -936,12 +936,12 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "6c1ef3a94cea9671dacd56b9cd398378b364f673",
+      "ref": "2e47d95d86346adfaac6fb5ddc5913244f50913d",
       "files": [
         {
           "path": "README.md",
-          "size": 17629,
-          "sha256": "5ab290a5dc689c66934e22571fec54c6a1d4ace82177e68d412f096df973b60e"
+          "size": 17811,
+          "sha256": "39579e5b9f5c8696831c87925e916f9591f8e1e73e0d000576f322a0f393d434"
         },
         {
           "path": "followup-runtime.cjs",
@@ -1080,8 +1080,8 @@
         },
         {
           "path": "lib/features/channels/channel-recall-input.cjs",
-          "size": 10108,
-          "sha256": "1781723c6e336fbc2ef3e26193cc65217420b2c6f553962e4b2aa57617b84413"
+          "size": 10430,
+          "sha256": "021a9797d257b83c2fa435e1deb15dd4ed07d16d91dbc841f2b4f0c2cf4776e9"
         },
         {
           "path": "lib/llm/compact-boundary.cjs",
@@ -1090,8 +1090,8 @@
         },
         {
           "path": "lib/llm/system-reminder.cjs",
-          "size": 5248,
-          "sha256": "1aaed97daea03e8e618d36c2813c17a8214b7107d786b49969a98203431f7ca9"
+          "size": 1487,
+          "sha256": "5ed4e11aa26f862b59c57195964d6076825ffed5375059f04ce1d449aa62e162"
         },
         {
           "path": "lib/plugins/plugin-record-codec.cjs",
@@ -1101,17 +1101,17 @@
         {
           "path": "package-lock.json",
           "size": 1241,
-          "sha256": "1310e6f8364f2f8de1bb7e9eb5a9bf2a17f0b5bc467491d65de276e34c2e3f37"
+          "sha256": "e7e3411056b78b2ba0b822b949377f9547e8196e5d5d0b9834a8cccfd0d8918d"
         },
         {
           "path": "package.json",
           "size": 166,
-          "sha256": "801ccfdb12164ea8e4d6935d879d7eb727357674eb054a61ad65f93f9b6e64a9"
+          "sha256": "c7315bc00403c653ed6c3491c23902f6d9d50e6a70c6bc1133d9de9c50268280"
         },
         {
           "path": "plugin.json",
-          "size": 17597,
-          "sha256": "1fe6ed630c11884b4170b2c652aa1c4d68e0a056cc4dc4dffe3763cc9475dc1b"
+          "size": 17522,
+          "sha256": "dc5191c85b06f529e8cb6ab2d037d2173ea18552ee1dd44d69d882a01ace37c5"
         },
         {
           "path": "process.cjs",
