@@ -34,6 +34,9 @@ function selectRules(plan, items, row) {
   return { action: plan.action, name: plan.name, row, selected: chosen, refs,
     rules: plan.rules.map(({ source, when, then }) => ({ source, when, then })) };
 }
+const receiptMatches = (goal, result) => goal.kind !== "群成员"
+  || result.requesterId === goal.speakerId && result.requestMessageId === goal.id;
+
 function select(plan, items, existing) {
   if (plan.action === "skip") {
     const reasons = { simple: "短记忆已足够", duplicate: "已有相同做法", uncertain: "依据不足" };
@@ -63,8 +66,7 @@ function select(plan, items, existing) {
       if (!delivery || !statement(result) || result.speakerId !== goal.speakerId || correction.test(result.text)) return skipped("案例缺少可核对的结果");
       indices.add(delivery[0]);
     }
-    if (result.receipt && goal.kind === "群成员"
-      && (result.requesterId !== goal.speakerId || result.requestMessageId !== goal.id)) return skipped("操作没有对应到这条群聊需求");
+    if (result.receipt && !receiptMatches(goal, result)) return skipped("操作没有对应到这条群聊需求");
     if (result.receipt && requests.has(result.receipt)) return skipped("同一次执行不能重复计入");
     if (result.receipt) requests.add(result.receipt);
     goals.add(c.goal); results.add(c.result);
@@ -98,12 +100,30 @@ function compile(name, value, selected, rows = selected.values()) {
   if (Buffer.byteLength(content) <= 10000 && portable(name + "\n" + content, rows)) return { name, title: value.title, description: value.title + "。 " + value.trigger, content };
 }
 
+function hasNewEvidence(rows, existing) {
+  const firstRequest = new Map();
+  let delivery = -1;
+  for (const row of rows) {
+    if (row.kind === "已送达") delivery = row.seq;
+    if (row.partial) continue;
+    if (row.fresh && row.receipt && rows.some(goal => statement(goal) && !goal.partial
+      && goal.seq < row.seq && receiptMatches(goal, row))) return true;
+    if (!statement(row)) continue;
+    if (row.fresh) {
+      if (row.teaching) return true;
+      if (correction.test(row.text)) {
+        if (existing.some(skill => !skill.pinned && ["active", "idle", "paused"].includes(skill.status))) return true;
+      } else if (firstRequest.has(row.speakerId) && firstRequest.get(row.speakerId) < delivery) return true;
+    }
+    if (!firstRequest.has(row.speakerId)) firstRequest.set(row.speakerId, row.seq);
+  }
+  return false;
+}
+
 async function decide(ctx, store, items, beforeStage, notes) {
-  const rows = [...items.values()], fresh = rows.filter(row => row.fresh);
+  const rows = [...items.values()];
   const existing = store.list().filter(row => row.status !== "revoked");
-  if (!fresh.length || !rows.some(statement) || !(fresh.some(r => r.receipt || r.teaching)
-    || fresh.some(r => statement(r) && rows.some(d => d.kind === "已送达" && d.seq < r.seq)) && rows.filter(statement).length >= 2
-    || existing.length && fresh.some(r => statement(r) && correction.test(r.text)))) return;
+  if (!hasNewEvidence(rows, existing)) return;
   const ask = async (stage, data) => {
     ctx.signal.throwIfAborted();
     beforeStage(stage);
@@ -168,7 +188,7 @@ async function run(ctx, storage, scope) {
     if (result?.rules) {
       const fresh = new Map(result.refs.map(item => [item.id, { ...item, teaching: undefined }]));
       const receipts = result.refs.map(item => item.teaching);
-      await markDirect(ctx, scope, fresh, receipts, batch.home, Infinity);
+      await markDirect(ctx, scope, fresh, receipts, batch.home);
       if (result.refs.some(item => fresh.get(item.id)?.teaching !== item.teaching)) result = skipped("整理期间重点记忆已变化");
     }
     if (result?.refs && !await store.valid(result.refs)) result = skipped("整理期间原始依据已变化");

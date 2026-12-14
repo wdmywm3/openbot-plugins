@@ -91,6 +91,72 @@ const ctx = {signal:new AbortController().signal,hook:{query:"核对交付"},api
   }
 }};
 
+async function checkSkillPages() {
+  const chat = { ...scope, chatId: "onebot:group:backfill" };
+  save(storage, chat, { settingsOverride: { enabled: true } });
+  const push = (id, speaker, content) => {
+    sources.record(chat, { id, source:"chat", sender:{id:speaker}, content, createdAt:Date.now(),
+      ...(speaker==="bot" ? {direction:"out",networkStatus:"sent"} : {direction:"in"}) });
+    const row = sources.get(chat,id);
+    return { id, version:row.version, seq:row.seq };
+  };
+  for (let i=0;i<48;i++) push("sent-"+i,"bot","收到");
+  const goal = push("ask","a","帮我核对导出步骤");
+  push("reply","bot","已确认格式");
+  const bystander = push("other","b","聊点别的");
+  let changes = 0, requests = 0, expected = "核对完了，步骤正确";
+  const records = [goal,bystander].map(({id,version})=>({id,version,chatId:chat.chatId}));
+  const local = { ...ctx,api:{
+    getCapabilities:async()=>({features:{learnedSkills:true},conversationBinding:{account:"backfill",groupChatId:chat.chatId}}),
+    registerLearnedSkill:async()=>assert.fail("no skill should be published"),
+    sources:async input=>stream(chat,input),
+    memorySpace:async()=>({spaces:[{kind:"chat",ownerId:chat.chatId,id:"local"}]}),
+    memory:async input=>input.action==="changes" ? {items:changes++?[]:[{id:"note",spaceId:"local",revision:1}],upper:1}
+      : {item:{id:"note",spaceId:"local",revision:1,kind:"fact",content:"导出步骤",status:"active",currentAvailable:true,sources:records}},
+    generate:async ({prompt})=>{
+      requests++;
+      const {dimension,records}=JSON.parse(prompt);
+      assert.equal(dimension,"skill_discover");
+      assert.deepEqual(records.filter(r=>r.fresh).map(r=>r.text),[expected]);
+      return {text:{action:"skip",reason:"simple"}};
+    },
+  }};
+  const key="plus:skills:"+(await openSkills(local,storage,chat)).space;
+  // Simulate a saved tail from a previous release with references ahead of the cursor.
+  put(storage,key,{after:0,tail:[goal,bystander]});
+  for (let i=0;i<2;i++) {
+    assert.equal((await run(local,storage,chat)).pending,true);
+    const page=get(storage,key);
+    assert.equal(page.tail.length,12);
+    assert(page.tail.every(r=>r.seq<=page.after && r.id.startsWith("sent-")));
+    assert.equal(requests,0,"rereads cannot turn a page of delivery receipts into new tasks");
+  }
+  assert.equal((await run(local,storage,chat)).pending,false);
+  assert.equal(requests,0,"a bystander did not confirm the original request");
+  push("correction","a","结果不对");
+  await run(local,storage,chat);
+  assert.equal(requests,0,"a correction does not confirm a successful task");
+  push("result","a",expected);
+  await run(local,storage,chat);
+  assert.equal(requests,1);
+  assert.equal(await run(local,storage,chat),undefined);
+  assert.equal(requests,1);
+  const complete = async (requestId, senderId) => {
+    const proof = toolEvidence({requestId,channelPrincipal:{source:"channel",...chat,messageType:"group",senderId:"",
+      groupMessageSources:[{messageId:goal.id,senderId}]}}, "compare", {requestMessageId:goal.id}, {ok:true});
+    sources.record(chat,proof.material);
+    await run(local,storage,chat);
+  };
+  expected = "compare";
+  await complete("wrong-speaker","b");
+  assert.equal(requests,1,"a receipt must match both the request and its sender");
+  await complete("matching-speaker","a");
+  assert.equal(requests,2,"a new matching result can supply evidence on its own page");
+  push("sent-again","bot","已送达");
+  await run(local,storage,chat);
+  assert.equal(requests,2,"an earlier tool result cannot retrigger learning");
+}
+
 function groupEvidenceChecks(){
   const speaker = (seq,speakerId)=>({id:"m"+seq,kind:"群成员",fresh:true,speakerId,seq,text:"已核对正确"});
   const items=new Map([[1,speaker(1,"one")],[2,{kind:"已送达",seq:2}],[3,speaker(3,"two")],
@@ -118,6 +184,7 @@ function groupEvidenceChecks(){
 (async()=>{
   try {
     groupEvidenceChecks();
+    await checkSkillPages();
     save(storage,scope,{settingsOverride:{enabled:true}});
     for(let i=2;i<20;i++)add(i,"这是一条无关话题。");
     const first=await openSkills(ctx,storage,scope);

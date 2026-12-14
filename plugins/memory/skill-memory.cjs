@@ -78,9 +78,10 @@ function link(records, items) {
     if (rows.some((v,i) => !v || v.r.version !== record.sources[i].version || v.r.partial)
       || !rows.some(v => v.r.speakerId)) continue;
     const own = rows.filter(({r}) => record.author && r.speakerId === record.author);
-    for (const {r} of rows) if (record.fresh) r.fresh = true;
+    // A newly saved rule is evidence once. Incidental references only explain it.
     if (own.length === 1) {
       const {r} = own[0];
+      if (record.fresh) r.fresh = true;
       r.focus ||= "当场保存";
       r.teaching ||= { id: record.id, revision: record.revision, focus: r.focus,
         requestId: "statement:" + r.id, speakerId: r.speakerId, home: record.home };

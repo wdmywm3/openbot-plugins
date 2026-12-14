@@ -63,7 +63,7 @@ function memoryReceipt(row, owner) {
     if (focus) return { id: result.id, revision: result.revision, focus, requestId: p.requestId, tool: ref(row), speakerId: requester(row, owner), messageId: !owner && p.requestMessageId };
   } catch { /* An incomplete receipt cannot mark evidence. */ }
 }
-async function markDirect(ctx, scope, head, receipts, home, after) {
+async function markDirect(ctx, scope, head, receipts, home, isNewSource) {
   if (!ctx.api.memory || ctx.api.memorySpace && !home) return;
   for (const ref of receipts.slice(-8)) {
     ctx.signal.throwIfAborted();
@@ -79,7 +79,7 @@ async function markDirect(ctx, scope, head, receipts, home, after) {
       if (ref.requestId && item.id === ref.id && ["fact","experience"].includes(item.kind) && !item.subjectRefs?.length
         && !item.activityId && !item.category?.includes("profile") && !item.profileInfo && !row.partial) {
         row.teaching = ref;
-        if (ref.tool?.seq > after) row.fresh = true;
+        if (ref.tool && isNewSource?.(ref.tool)) row.fresh = true;
       }
     }
   }
@@ -89,12 +89,18 @@ async function collect(ctx, scope, previous, start, store) {
   const owner = store.group ? null : scope.chatId.split(":private:")[1], after = Math.max(previous.after || 0, start);
   const page = await ctx.api.sources({ action: "changes", chatId: scope.chatId, after, limit: 24 });
   const recent = new Map(page.items.map(row => [row.id, row]));
+  const through = page.nextCursor ?? page.upper ?? page.items.at(-1)?.seq ?? after;
+  // A memory or a saved case can point beyond the page currently being scanned.
+  const isNewSource = row => row.seq > after && row.seq <= through
+    && recent.get(row.id)?.seq === row.seq && recent.get(row.id)?.version === row.version;
   const query = [...recent.values()].filter(row => sender(row, owner) && !row.forwarded && !sensitive(row.content))
     .map(row => row.content.slice(0, 240)).join(" ");
   const hints = await memory.scan(ctx, scope, previous, query, sensitive);
   if (!page.items.length && !hints.changed) return;
   const cases = (previous.cases || []).filter(entry => entry.refs.every(row => row.seq > start && !recent.has(row.id)));
-  const old = [...related(cases, query + " " + hints.records.map(r => r.text.slice(0,160)).join(" ")), ...(previous.tail || [])].filter(row => row.seq > start && !recent.has(row.id));
+  const tail = new Map((previous.tail || []).filter(row => row.seq > start && row.seq <= after && !recent.has(row.id))
+    .map(row => [row.id, row]));
+  const old = [...related(cases, query + " " + hints.records.map(r => r.text.slice(0,160)).join(" ")), ...tail.values()];
   const items = new Map(), head = new Map(), receipts = [];
   const select = row => {
     if (!row || row.seq <= start) return;
@@ -105,12 +111,12 @@ async function collect(ctx, scope, previous, start, store) {
       && row.provenance.ok === true && row.provenance.requestId && requester(row, owner)
       && !row.forwarded && !row.deleted && !row.memoryExcluded && !row.routeBlocked) {
       const used = store.usedFor(row.provenance.requestId);
-      if (used.length) head.set(row.id, { ...ref(row), kind: "调用技能", fresh: row.seq > after,
+      if (used.length) head.set(row.id, { ...ref(row), kind: "调用技能", fresh: isNewSource(row),
         text: used.map(r => r.name + " v" + r.version).join(", ") });
       return;
     }
     const entry = material(row, owner);
-    if (entry) head.set(row.id, { ...ref(row), ...entry, fresh: row.seq > after, partial: !!row.hasMore });
+    if (entry) head.set(row.id, { ...ref(row), ...entry, fresh: isNewSource(row), partial: !!row.hasMore });
   };
   const read = async r => {
     const { item } = await ctx.api.sources({ action: "read", chatId: scope.chatId, ...versionRef(r), limit: 32000 });
@@ -136,7 +142,7 @@ async function collect(ctx, scope, previous, start, store) {
     ctx.signal.throwIfAborted();
     await Promise.all(refs.slice(i, i + 4).map(read));
   }
-  await markDirect(ctx, scope, head, receipts, hints.home, after);
+  await markDirect(ctx, scope, head, receipts, hints.home, isNewSource);
   const ordered = [...head.values()].sort((a,b) => a.seq - b.seq);
   const speakers = new Map();
   for (const row of ordered) {
@@ -147,9 +153,10 @@ async function collect(ctx, scope, previous, start, store) {
     items.set(items.size + 1, row);
   }
   const { notes, pointers } = memory.link(hints.records, items);
-  return { items, notes, pointers, home: hints.home, next: { ...hints.next, after: page.nextCursor ?? page.upper ?? after,
+  return { items, notes, pointers, home: hints.home, next: { ...hints.next, after: through,
     pending: page.nextCursor != null || hints.pending,
-    cases: cases.filter(entry => entry.refs.every(r => !reads.has(r.id) || head.has(r.id))), tail: ordered.slice(-12).map(ref) } };
+    cases: cases.filter(entry => entry.refs.every(r => !reads.has(r.id) || head.has(r.id))),
+    tail: ordered.filter(row => isNewSource(row) || tail.get(row.id)?.seq === row.seq).slice(-12).map(ref) } };
 }
 function present(items, width, focusExtra = 0) {
   return [...items].map(([n, row]) => {

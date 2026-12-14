@@ -6,10 +6,18 @@ const BASIS = "observed";
 const MAX_RECORDS = 8;
 const MAX_PART_CHARACTERS = 220;
 const PARTS = ["heard", "did", "learned"];
-const PROMPT = `从当前 Bot 自己的视角整理亲历，只保留以后交流或做事时确有具体用途的片段。把同一件事写进一条经历。可记录我从谁那里得知什么、我实际做了什么、经纠正或得到结果后我学到了什么。保留具体情境、人物和经验的适用条件。没有值得再次用到的内容就不写，普通寒暄、例行问答、能力介绍、纯发送状态留在原记录里。
-最多 ${MAX_RECORDS} 条。每条 records 使用 {kind:"experience",parts:[{kind:"heard|did|learned",text:"我……",evidence:[{id,quote}]}],retention:{basis:"${BASIS}",reason:"这段经历将帮助我在什么具体场景做什么"}}。每种片段至多一段，只填有依据的片段。每段以「我」开头，最多 ${MAX_PART_CHARACTERS} 字，附 1 至 3 条逐字摘录，只用本批编号。
-若真人明说记住某次已送达的结果，basis 使用 explicit；若真人说明具体未完事项需要用到这次已送达的结果，可用 ongoing。两者都要在 retention.sourceId 填说明用途的真人消息编号，并把该原话和实际送达的回复列入各段依据。其他有具体用途的亲历使用 ${BASIS}，无需等真人提出保存要求。
-heard 引用真人实际说过的内容，写清是听谁说的；转述、计划和猜测保留其原有语气。did 至少引用一条 Bot 实际送达的回复，写清这次互动中的动作。回复里的完成自述只能证明我曾这样报告；要记外部结果，还须引用能证实结果的原话。learned 至少引用一条真人的纠正、反馈或结果，写清以后怎么做以及适用条件。把学到的做法写成经验，不捏造情绪或隐含承诺，不改写用户偏好和权限。`;
+function prompt(hasHuman, hasReplies) {
+  const kinds = PARTS.filter(kind => kind === "did" ? hasReplies : hasHuman);
+  const rules = [
+    "从当前 Bot 自己的视角整理以后有用的亲历。同一件事合写一条。略过寒暄、例行问答、能力介绍和纯发送状态。",
+    `最多 ${MAX_RECORDS} 条。每条 records 使用 {kind:"experience",parts:[{kind:"${kinds.join("|")}",text:"我……",evidence:[{id,quote}]}],retention:{basis:"${BASIS}",reason:"这段经历将帮助我在什么场景做什么"}}。每种片段至多一段，以「我」开头，最多 ${MAX_PART_CHARACTERS} 字，附 1 至 3 条本批逐字摘录。`,
+  ];
+  if (hasHuman && hasReplies) rules.push("真人明确要求记住已送达的结果时，basis 用 explicit。真人说明未完事项需要这个结果时，可用 ongoing。两者都在 retention.sourceId 填说明用途的真人消息编号，依据须包含该原话和实际送达的回复。");
+  if (hasHuman) rules.push("heard 引用真人原话，写清听谁说了什么。转述、计划和猜测保留原意。learned 引用真人的纠正、反馈或结果，写明做法和适用条件。");
+  if (hasReplies) rules.push("did 至少引用一条已送达的机器人回复。完成自述只能证明我曾这样报告，外部结果另需能证实它的原话。");
+  rules.push("不捏造情绪或承诺，不改写用户偏好和权限。");
+  return rules.join("\n");
+}
 
 function requestedPolicy(item, materials, scope) {
   const purpose = item.retention;
@@ -54,4 +62,4 @@ function record(item, materials, scope, containsSecret) {
   return policy && { kind: "experience", content, sources, ...policy };
 }
 
-module.exports = { BASIS, MAX_RECORDS, PROMPT, record, requestedPolicy };
+module.exports = { BASIS, MAX_RECORDS, PROMPT: prompt(true, true), prompt, record, requestedPolicy };

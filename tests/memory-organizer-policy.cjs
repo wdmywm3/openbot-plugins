@@ -439,6 +439,14 @@ const empty = () => ({ facts: [], topics: [] });
         return { items: usageChat.messages, memoryRefs: [...memoryRefs, memoryRefs[0]], nextOffset: null };
       }
       usageCaptured.push(req);
+      if (req.id === "usage-reply-only") {
+        assert.deepEqual(req.branches.map(b => b.key), ["experience"]);
+        assert.doesNotMatch(req.branches[0].instruction, /heard|learned|usage-bot-1|usage-correction/);
+        return { results: [{ key: "experience", output: JSON.stringify({
+          records: [experienceProposal(part("did", "我发出了新的采购清单。", usageChat.messages.at(-1)))],
+          memoryUsages: [{ id: usedMem.id, revision: usedMem.revision, outcome: "used", evidenceId: "usage-bot-3" }],
+        }) }] };
+      }
       assert.deepEqual(req.branches.map(b => b.key), ["facts", "profiles", "memes", "experience"]);
       return { results: req.branches.map(b => ({ key: b.key, output: JSON.stringify(b.key === "facts" ? {
         facts: req.id === "usage-seg-1" ? [{ kind: "fact", content: "今年咖啡预算已经调整",
@@ -487,6 +495,16 @@ const empty = () => ({ facts: [], topics: [] });
     await runtime.process(multiCtx);
     await runtime.process(multiCtx);
     assert.equal(get(storage, `plus:score:${usedMem.id}:${usedMem.revision}`).selected, 2, "multi-page fork snapshot increments selected only once");
+    usageChat.messages.push({ ...usageChat.messages.at(-1), id: "usage-bot-3", seq: 6, version: "v6", content: "发出采购清单，拿铁按新预算核算。" });
+    usageSnapshots.push({ id: "usage-reply-only", boundary: "wake", at: Date.now() + 20 });
+    const replies = { ...multiCtx, input: { mode: "dream", snapshotId: "usage-reply-only" } };
+    await runtime.process(replies);
+    assert.equal(usageChat.records({ kind: "experience" }).length, 1);
+    assert.equal(get(storage, `plus:score:${usedMem.id}:${usedMem.revision}`).used, 2);
+    const beforeRepeat = usageCaptured.length;
+    usageSnapshots.push({ id: "usage-repeat", boundary: "compaction", at: Date.now() + 30 });
+    await runtime.process({ ...replies, input: { mode: "dream", snapshotId: "usage-repeat" } });
+    assert.equal(usageCaptured.length, beforeRepeat, "overlapping snapshots with no new evidence require no model request");
     console.log("Memory organizer policy: wake/segment/compaction boundaries, three attempts per round, fresh-boundary recovery, cancellation, daily Dream, evidence and idempotent receipts passed.");
   } finally {
     prompts.build = originalBuild; close(); db.close();

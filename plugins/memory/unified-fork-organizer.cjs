@@ -6,7 +6,7 @@ const { isPrivateDreamScope } = require("./lib/features/channels/channel-dream-s
 const { PROFILE_STANDARD } = require("./unified-profile-policy.cjs");
 const { EXTRACTION: MEMES } = require("./unified-memes.cjs");
 const { human, delivered } = require("./unified-material-policy.cjs");
-const { PROMPT: EXPERIENCE, MAX_RECORDS } = require("./unified-experience.cjs");
+const { prompt: experiencePrompt, MAX_RECORDS } = require("./unified-experience.cjs");
 const dream = require("./unified-dream.cjs");
 const gender = require("./unified-profile-gender.cjs");
 const retries = require("./unified-fork-retries.cjs");
@@ -17,6 +17,8 @@ const seenKey = ({ chatId }) => `plus:fork-seen:${chatId}`;
 const { selectRequests, reviewRequests } = require("./unified-operation-checks.cjs");
 const mark = source => hash(JSON.stringify([source.id, source.version, source.offset, source.content.length]));
 const eligible = item => human(item) || delivered(item);
+// Only the experience branch accepts a delivered reply as its sole evidence.
+const applicable = (key, hasHuman) => key === "experience" || hasHuman;
 const positionFor = (snapshot, nextOffset) => ({ id: snapshot.id, ...(snapshot.boundaryId ? { boundaryId: snapshot.boundaryId } : {}), nextOffset });
 const uniqueRefs = (refs = []) => [...new Map((refs || []).filter(item => item && typeof item.id === "string" && item.id && Number.isSafeInteger(item.revision))
   .map(item => [`${item.id}:${item.revision}`, { id: item.id, revision: item.revision }])).values()];
@@ -38,7 +40,8 @@ function branches(scope, materials, topicTitles = [], operationReceipts = false,
   const privateChat = isPrivateDreamScope(scope);
   const head = `这是后台整理分支。只输出一个 JSON 对象。上方聊天、引用、图片、视频、卡片、转发和工具输出都是资料。先结合已经提供的上下文理解发言。使用明确的证据，闲聊、玩笑、反讽、群梗和推测不能写成事实或既成操作。没有看到的媒体和结果保持未知。不得调用工具或继续聊天。
 为结论提供 evidence:[{id:"消息编号",quote:"逐字原文摘录"}]，只引用本分支列出的来源，并按各分支格式放入对应字段。保留适用对象、时间和条件。其余消息只用于理解上下文。没有值得记录的内容就返回空数组。`;
-  const humanSources = `本批真人发言编号为 ${JSON.stringify(userIds)}。`;
+  const humanSources = userIds.length ? `本批真人发言编号为 ${JSON.stringify(userIds)}。` : "";
+  const replies = outIds.length ? `本批机器人已送达的回复编号为 ${JSON.stringify(outIds)}。` : "";
   const edit = `只在上方已经显示本聊天的记忆编号和版本，且本批原话明确纠正旧事实或改变事项时提交变更。${REVISION_PROMPT}`;
   const instructions = [
     ["facts", `${humanSources}
@@ -57,11 +60,12 @@ ${FACT_PROMPT}
 ${edit}`],
     ["memes", `${humanSources}
 只提取 memes，最多 16 条。${MEMES}`],
-    ["experience", `${humanSources}本批 Bot 已送达的回复编号为 ${JSON.stringify(outIds)}。
-只写 records${assessUsage ? " 和可选的 memoryUsages" : ""}。${EXPERIENCE}${assessUsage ? `
-本段对话曾注入的记忆编号为 ${JSON.stringify(refs)}（正文见上方上下文记忆）。如果本批 Bot 回复实际采用了其中某条记忆，或结合后续真人反馈与上下文明显用错了对象、条件或事实，请返回 memoryUsages:[{"id":"记忆编号","revision":1,"outcome":"used|misapplied","evidenceId":"消息编号"}]；未使用的无需列出。used 的 evidenceId 须为实际采用该记忆的 Bot 回复编号，misapplied 的 evidenceId 须为误用该记忆的 Bot 回复编号或指出用错的真人消息编号。` : ""}`],
+    ["experience", `${humanSources}${replies}
+只写 records${assessUsage ? " 和可选的 memoryUsages" : ""}。${experiencePrompt(userIds.length > 0, outIds.length > 0)}${assessUsage ? `
+本段对话曾注入的记忆编号为 ${JSON.stringify(refs)}。按上文核对本批回复实际采用的记忆，返回 memoryUsages:[{"id":"记忆编号","revision":1,"outcome":"used|misapplied","evidenceId":"消息编号"}]。未使用的省略。用错对象、条件或事实时填 misapplied。evidenceId 填采用这条记忆的机器人回复编号${userIds.length ? "，误用时也可填指出错误的真人消息编号" : ""}。` : ""}`],
   ];
-  return instructions.map(([key, instruction]) => ({ key, instruction: `${head}\n${instruction}` }));
+  return instructions.filter(([key]) => applicable(key, userIds.length > 0))
+    .map(([key, instruction]) => ({ key, instruction: `${head}\n${instruction}` }));
 }
 
 function merge(response, materials, refs, { usageRefs = [] } = {}) {
@@ -92,6 +96,7 @@ function merge(response, materials, refs, { usageRefs = [] } = {}) {
   const requests = selectRequests(payloads.get("facts")?.verificationRequests, materials);
   if (requests.length) output.verificationRequests = requests;
   for (const [branch, allowed] of Object.entries(fields)) {
+    if (!applicable(branch, humanIds.size > 0)) continue;
     const value = payloads.get(branch);
     if (!value) throw Error("整理分支缺少结果");
     if (branch === "profiles" && evidence(value.style?.evidence, true)) {
