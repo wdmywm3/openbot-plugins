@@ -890,7 +890,7 @@
     {
       "id": "memory",
       "name": "记忆 Plus",
-      "version": "2.7.1",
+      "version": "2.8.0",
       "description": "为统一记忆提供自动召回、人物画像、主题知识、常驻记忆、技能学习和公开资料查证。",
       "category": "assistant",
       "main": "index.js",
@@ -927,7 +927,7 @@
           "请先安装 OpenBot 0.2.7 或支持技能学习和只读查证的兼容版本。",
           "查证公开资料需要在当前聊天启用并授权搜索插件。"
         ],
-        "changelog": "追问时能接上此前实际送达的回答。兼容新旧回执，跳过未发送的草稿和工具执行说明。",
+        "changelog": "支持在整理页将可用的自学技能导出为标准 SKILL.md 文件夹。",
         "components": [
           "hooks",
           "tools",
@@ -936,12 +936,12 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "2e47d95d86346adfaac6fb5ddc5913244f50913d",
+      "ref": "432be7916f3fe6433191dd610df928c3ed916fcf",
       "files": [
         {
           "path": "README.md",
-          "size": 17811,
-          "sha256": "39579e5b9f5c8696831c87925e916f9591f8e1e73e0d000576f322a0f393d434"
+          "size": 18088,
+          "sha256": "337086732d8922e6f31d56cc6a36c3bffadefe4a1ee0c73a567e7ceeb0774e2f"
         },
         {
           "path": "followup-runtime.cjs",
@@ -1101,17 +1101,17 @@
         {
           "path": "package-lock.json",
           "size": 1241,
-          "sha256": "e7e3411056b78b2ba0b822b949377f9547e8196e5d5d0b9834a8cccfd0d8918d"
+          "sha256": "55ffae0ee4cba91f08f419b2f48f3d83d436af222eb26282075e825e11cb54a5"
         },
         {
           "path": "package.json",
           "size": 166,
-          "sha256": "c7315bc00403c653ed6c3491c23902f6d9d50e6a70c6bc1133d9de9c50268280"
+          "sha256": "4b81ffed838d352128d700600d9f65f46f323d190337554a54f4f73975a12fd7"
         },
         {
           "path": "plugin.json",
-          "size": 17522,
-          "sha256": "dc5191c85b06f529e8cb6ab2d037d2173ea18552ee1dd44d69d882a01ace37c5"
+          "size": 17484,
+          "sha256": "6cac5f3972eb871f2c95254d78afb63e4c9170c682eae818d89831279f9265de"
         },
         {
           "path": "process.cjs",
@@ -1175,8 +1175,8 @@
         },
         {
           "path": "skill-store.cjs",
-          "size": 12992,
-          "sha256": "bf38d00e51d46286b7de5152222fcc7db38cc006910d447d060e95fe38e97905"
+          "size": 13623,
+          "sha256": "e66dc161a5f033231f02c83a4821f8d1ae4f0054af556423f9b6aebf9ccb8d37"
         },
         {
           "path": "skills/memory/SKILL.md",
@@ -1200,8 +1200,8 @@
         },
         {
           "path": "ui/app.js",
-          "size": 18636,
-          "sha256": "e66d96decb75888b805ca97472de0fe1ee481131c8e5b74f3cae53e768b753a6"
+          "size": 19099,
+          "sha256": "8fff52202816a0cc9ab0748e9282a8a67f861c3eb19c4c2fa33993f63232992a"
         },
         {
           "path": "ui/details.html",
