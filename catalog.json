@@ -890,7 +890,7 @@
     {
       "id": "memory",
       "name": "记忆 Plus",
-      "version": "2.8.0",
+      "version": "2.8.1",
       "description": "为统一记忆提供自动召回、人物画像、主题知识、常驻记忆、技能学习和公开资料查证。",
       "category": "assistant",
       "main": "index.js",
@@ -927,7 +927,7 @@
           "请先安装 OpenBot 0.2.7 或支持技能学习和只读查证的兼容版本。",
           "查证公开资料需要在当前聊天启用并授权搜索插件。"
         ],
-        "changelog": "支持在整理页将可用的自学技能导出为标准 SKILL.md 文件夹。",
+        "changelog": "修复翻页时反复用旧消息判断是否学习技能的问题。群聊按原提问者核对反馈。只有机器人新增回复时，跳过事实、画像和梗的提取。",
         "components": [
           "hooks",
           "tools",
@@ -936,12 +936,12 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "432be7916f3fe6433191dd610df928c3ed916fcf",
+      "ref": "ef5e171993dad11ec4be3a96fd9787d18bfdbcc2",
       "files": [
         {
           "path": "README.md",
-          "size": 18088,
-          "sha256": "337086732d8922e6f31d56cc6a36c3bffadefe4a1ee0c73a567e7ceeb0774e2f"
+          "size": 18100,
+          "sha256": "35b8922d59d318fc6b57fe6b2fc3b44a9fc1fd40d8a7ba62c99186a45b6c68aa"
         },
         {
           "path": "followup-runtime.cjs",
@@ -1101,17 +1101,17 @@
         {
           "path": "package-lock.json",
           "size": 1241,
-          "sha256": "55ffae0ee4cba91f08f419b2f48f3d83d436af222eb26282075e825e11cb54a5"
+          "sha256": "dc1a3915984e53864146a3e61975e01254422dda434469dbb7af40cf1104caca"
         },
         {
           "path": "package.json",
           "size": 166,
-          "sha256": "4b81ffed838d352128d700600d9f65f46f323d190337554a54f4f73975a12fd7"
+          "sha256": "a921c605471a5b1adc2c9403c0f8a5df961d89c27308779c5ec14ae057653036"
         },
         {
           "path": "plugin.json",
-          "size": 17484,
-          "sha256": "6cac5f3972eb871f2c95254d78afb63e4c9170c682eae818d89831279f9265de"
+          "size": 17582,
+          "sha256": "67e2c1bf0eb88506a49f66201ae9da1299d2ea18a8ca35b73fe4b2e3c798a5c6"
         },
         {
           "path": "process.cjs",
@@ -1155,18 +1155,18 @@
         },
         {
           "path": "skill-learning.cjs",
-          "size": 15547,
-          "sha256": "2884d176d2723e767f49c8a1e627f07904fd06c40e2d2faa5dcf89924e766d31"
+          "size": 16136,
+          "sha256": "c83cacfd99253a82a170e6a02a47e8cdd640114993e63b1d4428da06e79186dd"
         },
         {
           "path": "skill-material.cjs",
-          "size": 10074,
-          "sha256": "552850a4b55da16b53b113683af6ad8fed6d09ea729bd36f690cfcae6b109133"
+          "size": 10557,
+          "sha256": "3d7809b9349eb562112d262f8a666ef94a59340079ed16df71709bfc29053038"
         },
         {
           "path": "skill-memory.cjs",
-          "size": 5635,
-          "sha256": "7a5e5ea62c1fbce4fdb5c602d0c0692f390e32a233113dd6f35ce4c845160d15"
+          "size": 5696,
+          "sha256": "ab5b8690e4a24b08eb0566c55c288e04066db8c5d0b5e70883e860c859b373b6"
         },
         {
           "path": "skill-prompts.cjs",
@@ -1260,8 +1260,8 @@
         },
         {
           "path": "unified-experience.cjs",
-          "size": 4846,
-          "sha256": "97b72274bb1b53666a8f44c039ce283b49592b147ca6ff3c383de1b23f9cf012"
+          "size": 4561,
+          "sha256": "879eb6c2c6cc8ee6d1b997d86f0fd1641c2e9c7c96833a56f47dc117ce6dd329"
         },
         {
           "path": "unified-followup-activity.cjs",
@@ -1275,8 +1275,8 @@
         },
         {
           "path": "unified-fork-organizer.cjs",
-          "size": 19721,
-          "sha256": "a574de9939dba813b8cdf12cc1f4da4b766674a0589b537bdabc258418f22d87"
+          "size": 19999,
+          "sha256": "ae4b01b8a4cab3f57955d5d376c8c4885eb7bca00dfde638c61849a25e88cfad"
         },
         {
           "path": "unified-fork-retries.cjs",
