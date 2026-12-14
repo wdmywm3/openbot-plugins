@@ -827,7 +827,7 @@
     {
       "id": "memory",
       "name": "记忆 Plus",
-      "version": "2.6.20",
+      "version": "2.6.21",
       "description": "为统一记忆提供自动召回、人物画像、主题知识、常驻记忆和 Dream 整理。",
       "category": "assistant",
       "main": "index.js",
@@ -863,7 +863,7 @@
           "超大图片标记和索引失败隔离需要 OpenBot 0.1.102 或更新版本。",
           "跨聊天共享授权即时刷新需要 OpenBot 0.1.132 或更新版本。"
         ],
-        "changelog": "移除人物画像与习惯表达复审（聊天印象、口头禅、常用表情统计），保留自述画像。",
+        "changelog": "记忆使用统计只从产生记录的聊天同步，暂时无法读取的旧记录稍后再试。",
         "components": [
           "hooks",
           "tools",
@@ -872,7 +872,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "cf291d8805d1aabe39f9737761ec15790937f681",
+      "ref": "4dea39aeaf64f8b81c92b038e08be8ac6a5e0f9d",
       "files": [
         {
           "path": "README.md",
@@ -1046,8 +1046,8 @@
         },
         {
           "path": "plugin.json",
-          "size": 17334,
-          "sha256": "74a1012a8fa98e198adfd84532ba7bd792eb6ad119cf148578b31f72b9098a54"
+          "size": 17319,
+          "sha256": "8c3c31dbd1136d2adea7f7fd92690681abc71afac508934872eeec73528336c3"
         },
         {
           "path": "process.cjs",
@@ -1116,8 +1116,8 @@
         },
         {
           "path": "unified-assessment.cjs",
-          "size": 7922,
-          "sha256": "e6c28d5a73b3c50817b31c50c8d01060482d1115c5d8c7774edf4d62548cf74c"
+          "size": 9158,
+          "sha256": "bab668f7ef6a42cb247228f6027e000846fbda3d2ec2dd0722b4f5d16b3ae3a8"
         },
         {
           "path": "unified-candidates.cjs",
@@ -1141,8 +1141,8 @@
         },
         {
           "path": "unified-dream.cjs",
-          "size": 24007,
-          "sha256": "417f0c8390e90bbb47626687b8b2167ab642f69299032e76239e73f3b41a6ff5"
+          "size": 23735,
+          "sha256": "d5533628a7130fd32196a216de032325f2861474fe9aaaae41bca7ae5791b3dc"
         },
         {
           "path": "unified-existing.cjs",
@@ -1251,8 +1251,8 @@
         },
         {
           "path": "unified-runtime.cjs",
-          "size": 43741,
-          "sha256": "ea52be4434cc49a8c52d3c0aa8edb0274b3dfab50c8bd1ee5f3faf7a038ff486"
+          "size": 43778,
+          "sha256": "7781a4fdfd6d1842b5c5712c274c58931b695a0ed8f6634ae45e41ccd2582794"
         },
         {
           "path": "unified-scheduling.cjs",
