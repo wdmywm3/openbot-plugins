@@ -8,6 +8,7 @@ const retention = require("./unified-retention.cjs");
 const experience = require("./unified-experience.cjs");
 const { candidates, identity } = require("./unified-candidates.cjs");
 const { countChanges } = require("./unified-run-counts.cjs");
+const { recordScore } = require("./unified-assessment.cjs");
 const memePolicy = require("./unified-memes.cjs");
 const genderPolicy = require("./unified-profile-gender.cjs");
 const { normalizeProfile } = require("./lib/features/channels/channel-member-memory-statement.cjs");
@@ -275,11 +276,7 @@ async function commit(ctx, storage, scope, job, { onReceipt, fork = false } = {}
   const receipt = { completed: !pending, pending, saved: savedCount, skipped: skipped.length + (prepared.omitted || 0), runId: job.runId };
   if (Array.isArray(prepared.memoryUsageUpdates) && prepared.memoryUsageUpdates.length) {
     const updatedAt = Date.now();
-    for (const entry of prepared.memoryUsageUpdates) {
-      const scoreKey = `plus:score:${entry.id}:${entry.revision}`, previous = get(storage, scoreKey, { selected: 0, used: 0, misapplied: 0 });
-      put(storage, scoreKey, { ...previous, selected: previous.selected + 1, used: previous.used + Number(entry.outcome === "used"),
-        misapplied: previous.misapplied + Number(entry.outcome === "misapplied"), updatedAt });
-    }
+    for (const entry of prepared.memoryUsageUpdates) recordScore(storage, scope, entry, updatedAt);
   }
   if (Array.isArray(prepared.assessedAnswerIds) && prepared.assessedAnswerIds.length) {
     const answerSet = new Set(prepared.assessedAnswerIds), prefix = `plus:turn:${scope.chatId}:`;

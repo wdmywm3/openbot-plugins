@@ -1,6 +1,16 @@
 "use strict";
 const { get, put, readMemory, hash } = require("./unified-state.cjs");
 const { parseResult } = require("./lib/features/channels/channel-dream-analysis.cjs");
+const misses = new WeakMap();
+function recordScore(storage, scope, outcome, updatedAt = Date.now()) {
+  const suffix = `${outcome.id}:${outcome.revision}`, key = "plus:score:" + suffix;
+  const previous = get(storage, key, { selected: 0, used: 0, misapplied: 0 });
+  // Counts remain cumulative per record/revision. Only the chat which observed
+  // the latest change should submit them, under its current read permissions.
+  put(storage, "plus:usage-scope:" + suffix, scope.chatId);
+  put(storage, key, { ...previous, selected: previous.selected + 1, used: previous.used + Number(outcome.outcome === "used"),
+    misapplied: previous.misapplied + Number(outcome.outcome === "misapplied"), updatedAt });
+}
 async function reportUsage(ctx, storage, scope, refs, supported = false) {
   if (!supported && !(await ctx.api.getCapabilities?.())?.features?.memoryUsage) return;
   for (const ref of refs) {
@@ -9,23 +19,36 @@ async function reportUsage(ctx, storage, scope, refs, supported = false) {
     const item = { id: ref.id, revision: ref.revision, selected: value.selected, used: value.used, misapplied: value.misapplied };
     const fingerprint = hash(JSON.stringify(item)), marker = `plus:usage-synced:${ref.id}:${ref.revision}`;
     if (get(storage, marker) === fingerprint) continue;
+    const origin = `plus:usage-scope:${ref.id}:${ref.revision}`, chatId = get(storage, origin);
+    if (chatId && scope.chatId !== chatId) continue;
+    const skipped = misses.get(storage) || new Map();
+    const missKey = JSON.stringify([scope.chatId, fingerprint]);
+    if (skipped.get(missKey) > Date.now()) continue;
+    const unavailable = () => {
+      if (skipped.size >= 1024) skipped.delete(skipped.keys().next().value);
+      skipped.set(missKey, Date.now() + 3600000); misses.set(storage, skipped);
+    };
     ctx.signal.throwIfAborted();
     try {
-      const record = await readMemory(ctx, scope, ref.id, { complete: false });
-      if (!record) continue;
+      const { item: record } = await ctx.api.memory({ action: "read", chatId: scope.chatId, id: ref.id, limit: 1 });
+      if (!record) { unavailable(); continue; }
+      // Older scores have no chat metadata. Learn it only after a permitted
+      // read, and never overwrite a newer attribution across an async boundary.
+      if (!chatId && !get(storage, origin)) put(storage, origin, scope.chatId);
       const result = await ctx.api.memory({ action: "recordUsage", chatId: scope.chatId,
         requestKey: `memory-usage:${fingerprint}`, items: [item] });
       if (result.ok) put(storage, marker, fingerprint);
     } catch (error) {
       ctx.signal.throwIfAborted();
       if (error.code !== "MEMORY_NOT_FOUND") throw error;
+      unavailable();
     }
   }
 }
 async function syncUsage(ctx, storage, scope) {
   if (!(await ctx.api.getCapabilities?.())?.features?.memoryUsage) return;
   const cursorKey = `plus:usage-cursor:${scope.chatId}`, after = get(storage, cursorKey, "");
-  const rows = storage.db.prepare("SELECT key FROM plugin_meta WHERE key LIKE 'plus:score:%' AND key>? ORDER BY key LIMIT 20").all(after);
+  const rows = storage.db.prepare("SELECT key FROM plugin_meta WHERE key GLOB 'plus:score:*' AND key>? ORDER BY key LIMIT 20").all(after);
   for (const row of rows) {
     const match = /^plus:score:(.+):(\d+)$/.exec(row.key);
     if (match) await reportUsage(ctx, storage, scope, [{ id: match[1], revision: Number(match[2]) }], true);
@@ -74,11 +97,7 @@ async function assess(ctx, storage, scope) {
       for (const record of records) if ((await readMemory(ctx, scope, record.id, { complete: false }))?.revision !== record.revision) throw Error("评估期间记忆已变化");
       ctx.signal.throwIfAborted(); storage.db.exec("SAVEPOINT usage_assessment");
       try {
-        for (const outcome of result.outcomes) {
-          const key = `plus:score:${outcome.id}:${outcome.revision}`, previous = get(storage, key, { selected: 0, used: 0, misapplied: 0 });
-          put(storage, key, { ...previous, selected: previous.selected + 1, used: previous.used + Number(outcome.outcome === "used"),
-            misapplied: previous.misapplied + Number(outcome.outcome === "misapplied"), updatedAt: Date.now() });
-        }
+        for (const outcome of result.outcomes) recordScore(storage, scope, outcome);
         for (const proposal of result.maintenance || []) {
           const id = hash(JSON.stringify([scope.chatId, proposal.id, proposal.revision, proposal.target]));
           if (!get(storage, `plus:maintenance:${id}`)) put(storage, `plus:maintenance:${id}`, { ...proposal, proposalId: id, chatId: scope.chatId, status: "pending", createdAt: Date.now() });
@@ -97,4 +116,4 @@ async function assess(ctx, storage, scope) {
   }
   return { assessed: count };
 }
-module.exports = { assess, pending, syncUsage };
+module.exports = { assess, pending, syncUsage, recordScore, resetMisses: storage => misses.delete(storage) };

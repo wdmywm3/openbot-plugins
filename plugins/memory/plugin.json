@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "memory",
-  "version": "2.6.20",
+  "version": "2.6.21",
   "description": "为统一记忆提供自动召回、人物画像、主题知识、常驻记忆和 Dream 整理。",
   "extensions": {
     "com.openbot": {
@@ -574,7 +574,7 @@
           "超大图片标记和索引失败隔离需要 OpenBot 0.1.102 或更新版本。",
           "跨聊天共享授权即时刷新需要 OpenBot 0.1.132 或更新版本。"
         ],
-        "changelog": "移除人物画像与习惯表达复审（聊天印象、口头禅、常用表情统计），保留自述画像。"
+        "changelog": "记忆使用统计只从产生记录的聊天同步，暂时无法读取的旧记录稍后再试。"
       }
     }
   }

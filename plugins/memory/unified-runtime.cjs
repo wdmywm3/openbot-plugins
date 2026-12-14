@@ -44,6 +44,7 @@ async function initialize(ctx) {
   const { storage, scope } = current(ctx);
   const capabilities = await ctx.api.getCapabilities(), restored = capabilities.dataRestoreId || "";
   if (restored && get(storage, "plus:restore") !== restored) {
+    assessment.resetMisses(storage);
     storage.db.prepare("DELETE FROM plugin_meta WHERE key LIKE 'plus:profile-feed:%' OR key LIKE 'plus:profile-plan:%' OR key LIKE 'plus:profile-work:%'").run();
     storage.db.prepare("DELETE FROM plugin_meta WHERE key LIKE 'plus:organizer-%'").run();
     storage.db.prepare("DELETE FROM plugin_meta WHERE key LIKE 'plus:fork-%'").run();
