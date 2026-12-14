@@ -68,7 +68,7 @@ async function main() {
     let installed = false, idleGenerations = 0;
     const media = createPluginAssets({ root: dataRoot });
     dataStore = createPluginDataStore({ rootFor: () => path.join(dataRoot, "files"), ...(postgres ? { postgres: () => postgres.connection } : {}) });
-    runtime = createChannelPluginRuntimeService({ fs, path, store, retrieval, sourceRepository: storage.sourceRepository, pluginAssets: media,
+    const runtimeDeps = { fs, path, store, retrieval, sourceRepository: storage.sourceRepository, pluginAssets: media,
       unifiedMemoryRepository: storage.unifiedMemoryRepository, activityRepository: storage.activityRepository,
       ensureStoreArray: key => store.data[key] || [], resolveChannel: () => channel, botPluginsFor: () => installed ? [plugin] : [],
       makeId: () => crypto.randomUUID(), safeError: error => error.message || String(error), isNapCatOneBotChannel: () => true,
@@ -80,6 +80,12 @@ async function main() {
         assert.equal(request.usageCategory, "memory"); idleGenerations++;
         assert.equal(executionPrincipal.source, "channel", "scheduled and management jobs receive a scoped, non-owner tool identity");
         assert.equal(executionPrincipal.role, "member");
+        if (request.readPlan) {
+          assert.deepEqual(request.readPlan.lookup.values, ["去重 适用条件 限制"]);
+          assert(!JSON.stringify(request).includes("工单号"));
+          return { taskId: request.taskId, status: "completed", summary: "已读原文", confirmedEvidence: [0],
+            data: { evidence: [{ url: "https://docs.example/distinct", quote: "缺少唯一标识的记录无法按标识可靠去重。" }] } };
+        }
         const batch = JSON.parse(request.continuation.content), context = { channelPrincipal: executionPrincipal, purpose: "plugin_background" };
         let result = await runtime.runPluginTool({ action: "start", pluginId: "memory", tool: "organize", requestKey: batch.ticket,
           input: { ticket: batch.ticket, operation: "commit", result: { facts: [], topics: [] } } }, context);
@@ -91,6 +97,21 @@ async function main() {
       },
       generatePluginModel: async ({ request }) => {
         assert.equal(request.usageCategory, "memory", "organization is accounted as memory work");
+        if (request.prompt?.includes('"dimension":"maintenance"')) {
+          const decisions = JSON.parse(request.prompt).records.map(({id,revision})=>({id,revision,action:"keep",reason:"沿用原记录"}));
+          return { modelId: "fixture", text: JSON.stringify({ decisions }) };
+        }
+        if (request.prompt?.includes('"dimension":"research_')) {
+          const input = JSON.parse(request.prompt);
+          const items = input.records?.filter(row => row.kind === "skill").map(row => row.n);
+          const reply = { research_select: { items, terms: ["去重"], angle: "conditions" }, research_privacy: { public: true },
+            research_assess: { decision: "accept", refs: [1], finding: "缺少唯一标识时，去重结果无法保证准确。" },
+            research_align: { grounded: true, useful: true, conflict: false } }[input.dimension];
+          return { modelId: "fixture", text: JSON.stringify(reply) };
+        }
+        if (request.prompt?.includes('"dimension":"skill_')) {
+          return { modelId: "fixture", text: JSON.stringify(require("./helpers/learned-skill.cjs").generate(JSON.parse(request.prompt))) };
+        }
         if (request.systemPrompt.includes("极简记忆索引")) {
           const ids = JSON.parse(request.prompt).slice(0, 6).map(item => item.id);
           return { modelId: "fixture", text: JSON.stringify({ ids }) };
@@ -98,7 +119,8 @@ async function main() {
         idleGenerations++;
         return { modelId: "fixture", text: JSON.stringify({ facts: [], records: [], revisions: [], invalidations: [], outcomes: [], topics: [] }) };
       },
-    });
+    };
+    runtime = createChannelPluginRuntimeService(runtimeDeps);
     const principal = { source: "channel", ...scope, senderId: "u", messageType: "private", primaryMessageId: "m1" };
     const messages = [{ role: "system", content: "宿主协议" }, { role: "user", content: "咖啡" }], payload = { messages, inputMessages: [source], requestId: "turn" };
     assert.deepEqual((await runtime.runPluginModelHook(channel, scope.chatId, "beforeModel", payload, principal)).messages, messages, "bot runs without an installed memory plugin");
@@ -162,8 +184,8 @@ async function main() {
         record: { content, kind: "preference", tier: "long_term", status: "active", subjectRefs: ["u"],
           sources: [{ chatId: scope.chatId, id: ref.id, version: ref.version, quote: entry.content }] } });
     };
-    const waitForJobs = async () => {
-      const list = async () => (await call("list", { chatId: scope.chatId })).jobs;
+    const waitForJobs = async (chatId = scope.chatId) => {
+      const list = async () => (await call("list", { chatId })).jobs;
       for (let i = 0; i < 300; i++) {
         const jobs = await list();
         if (jobs.every(item => !["queued", "running"].includes(item.status))) return jobs;
@@ -171,9 +193,14 @@ async function main() {
       }
       assert.fail("memory jobs timed out: " + JSON.stringify(await list()));
     };
-    const runDream = async () => {
-      const job = await call("manage", { chatId: scope.chatId, action: "run" });
-      const result = (await waitForJobs()).find(item => item.id === job.id);
+    const runDream = async (chatId = scope.chatId) => {
+      const job = await call("manage", { chatId, action: "run" });
+      const result = (await waitForJobs(chatId)).find(item => item.id === job.id);
+      if (result?.status === "failed") {
+        const rows = fromHost("./electron/lib/plugins/plugin-job-storage-worker.cjs").createService({root:dataRoot})
+          .call("load", [actor], {signal:new AbortController().signal});
+        assert.fail(rows.find(row => row.id === job.id)?.error || "整理失败");
+      }
       assert.equal(result?.status, "completed", JSON.stringify(result));
     };
     const { createChannelUnifiedMemory } = fromHost("./electron/lib/features/channels/channel-unified-memory.cjs");
@@ -218,9 +245,11 @@ async function main() {
     plugin.enabled = true;
     assert((await records()).length, "disable preserves host memory independently of the strategy plugin");
     await call("manage", { chatId: scope.chatId, action: "settings", settings: { enabled: true, schedule: "daily", dailyTime: "03:00", idleMinutes: 0 } });
+    runtimeDeps.conversationForks = { request: async () => ({ snapshots: [] }) };
+    await require("./helpers/learned-skill.cjs").exercise({ call, storage, scope, runtime, channel, principal, payload, runDream });
+    if (process.env.OPENBOT_TEST_MEMORY_UI === "1") await require("./memory-ui.cjs")({ fromHost, runtime, channel, plugin, action, scope, root, legacyRunId: runId });
     fs.writeFileSync(path.join(dataRoot, "context/full-data-restore.json"), JSON.stringify({ restoredAt: Date.now() }));
     assert.equal((await call("list", { chatId: scope.chatId })).settings.enabled, false, "restore marker pauses private scheduler state");
-    if (process.env.OPENBOT_TEST_MEMORY_UI === "1") await require("./memory-ui.cjs")({ fromHost, runtime, channel, plugin, action, scope, root, legacyRunId: runId });
     console.log("Memory lifecycle: real host SDK/actions/jobs, optional absence, enable/disable, scoped legacy export/import, notes/revisions/journals, repeated import, public prompt injection and restore pause passed");
   } finally {
     await runtime?.pauseForDataSnapshot(); await shutdownPluginWorkers();

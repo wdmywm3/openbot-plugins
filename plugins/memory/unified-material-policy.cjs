@@ -15,4 +15,10 @@ function factsAllowed(refs, materials) {
     return source && human(source);
   });
 }
-module.exports = { admit, factsAllowed, delivered, human };
+function localKnowledge(item, home) {
+  return item && item.spaceId === home && item.status === "active" && item.currentAvailable !== false
+    && ["fact","experience"].includes(item.kind) && !item.subjectRefs?.length && !item.activityId
+    && !item.profileInfo && !/profile|preference|relationship|identity|boundary/i.test(item.category || "")
+    && !/personal|boundary|profile/i.test(item.subtype || "");
+}
+module.exports = { localKnowledge, admit, factsAllowed, delivered, human };

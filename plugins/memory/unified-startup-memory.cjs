@@ -52,7 +52,8 @@ async function evidenceFor(ctx, scope, item, owner) {
       if (receipt) receipts.add(receipt);
     }
   }
-  if (explicit && item.kind !== "experience") return { weight: 8, snippets };
+  const direct = ownerStatements && [item.createdBy, item.updatedBy].includes("user:" + owner);
+  if ((explicit || direct) && item.kind !== "experience") return { weight: direct ? 9 : 8, snippets };
   const retention = item.attributes?.retention, section = item.attributes?.profile?.section;
   if (ownerStatements && (["boundary", "explicit"].includes(retention?.basis) || ["communication", "identity", "boundaries"].includes(section))) return { weight: 6, snippets };
   if (item.kind === "preference" && (ownerStatements >= 2 || ownerStatements && retention?.basis === "stable")) return { weight: 5, snippets };

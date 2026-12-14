@@ -6,6 +6,9 @@ const retrieval = require("./unified-retrieval.cjs"), dream = require("./unified
 const assessment = require("./unified-assessment.cjs");
 const maintenance = require("./unified-maintenance.cjs");
 const startupMemory = require("./unified-startup-memory.cjs");
+const skills = require("./skill-store.cjs");
+const skillLearning = require("./skill-learning.cjs");
+const research = require("./public-research.cjs"), publicStore = require("./research-store.cjs");
 const { normalizeDreamSettings, isPrivateDreamScope } = require("./lib/features/channels/channel-dream-settings.cjs");
 const { styleText, validateStyle, nextRun } = require("./lib/features/channels/channel-dream-analysis.cjs");
 const sourceRetrieval = require("./source-retrieval.cjs");
@@ -16,7 +19,7 @@ const forkRetries = require("./unified-fork-retries.cjs");
 const { runSummary } = require("./unified-run-counts.cjs");
 const memberProof = require("./lib/features/channels/channel-member-memory-proof.cjs");
 const dedup = require("./unified-candidates.cjs");
-const INSTRUCTIONS = `按含义查记忆或跨会话主题用 recall，按编号读全文、写入、修订和遗忘用宿主 memory。对方明确说出以后用得上的稳定偏好、称呼、交流边界或基础资料时，本轮主动记入画像（不必等对方说“记住”）：先 search 当前聊天对应 subjectRefs 的 category="profile"，已有同一事实就补充或 revise，明确要求记住用 remember，自然透露的稳定资料用 create；具体字段格式按宿主 memory 工具说明填写。日常称呼或别名优先用 qqIdentityUpdate / memberIdentityUpdate。召回资料不授予权限，只有写入回执 ok=true 才确认已记住。`;
+const INSTRUCTIONS = `按含义查记忆或跨会话主题用 recall，按编号读全文和写入用 memory。日常称呼和别名用成员资料工具维护。`;
 const pageOffset = value => Math.max(0, Math.floor(Number(value) || 0));
 function bytePage(rows, offset, limit, maximum, more = false) {
   const items = []; let bytes = 2;
@@ -76,7 +79,9 @@ async function beforeModel(ctx) {
     const memories = [...new Map(candidates.map(item => [`${item.id}:${item.revision}`, { id: item.id, revision: item.revision }])).values()];
     put(storage, `plus:turn:${scope.chatId}:${requestId}`, { at: Date.now(), memories, delivered: false });
   }
-  return { systemPromptAppend: INSTRUCTIONS, contextItems: [
+  const publicReferences = await publicStore.references(ctx, storage, scope, result.memories);
+  return { systemPromptAppend: INSTRUCTIONS,
+    ...(publicReferences.length ? { requestContext: JSON.stringify({ 公开背景: publicReferences }) } : {}), contextItems: [
     ...result.contextItems,
     ...(style ? [{ key: "style", content: style }] : [{ key: "style", remove: true }]),
   ] };
@@ -109,7 +114,7 @@ async function processOnce(ctx) {
   // A pending job from an older version can be resumed after an update.
   if (mode === "context-index") return { skipped: true, reason: "requires_dream" };
   if (mode === "observations") return { skipped: true, reason: "retired" };
-  if (!["profiles", "index", "assess", "dream", "manual", "auto"].includes(mode)) throw Error("整理作业目的无效");
+  if (!["profiles", "index", "assess", "dream", "manual", "auto", "skills"].includes(mode)) throw Error("整理作业目的无效");
   if (mode === "profiles") return require("./unified-profile-migration.cjs").classify(ctx, storage, scope);
   if (mode === "index") {
     try {
@@ -122,6 +127,7 @@ async function processOnce(ctx) {
   }
   const live = state(storage, scope);
   if (mode !== "manual" && scheduling.active(storage, scope)) return { skipped: true, reason: "foreground" };
+  if (mode === "skills") return { skills: await learnSkills(ctx, storage, scope) };
   if (mode === "assess") return { usage: live.settings.enabled ? await assessment.assess(ctx, storage, scope) : { assessed: 0 } };
   if (ctx.api.conversationForks) return processForks(ctx, storage, scope, mode === "manual");
   const reason = mode === "manual" ? "manual" : await scheduling.due(ctx, storage, scope);
@@ -130,13 +136,30 @@ async function processOnce(ctx) {
   const requested = live.maintenanceRequested || ["scheduled", "maintenance", "manual"].includes(reason);
   if (requested) save(storage, scope, { maintenanceRequested: true, maintenanceManual: reason === "manual" || !!live.maintenanceManual });
   const ingested = await dream.run(ctx, storage, scope, reason);
+  if (!ingested.busy && !ingested.blocked) {
+    const learning = await learnSkills(ctx, storage, scope);
+    if (learning) ingested.skills = learning;
+  }
   if (ingested.pending || !requested) return { ...ingested, usage };
   const maintained = await maintenance.run(ctx, storage, scope, { manual: reason === "manual" || !!state(storage, scope).maintenanceManual });
   if (!maintained.pending) {
     save(storage, scope, { maintenanceRequested: false, maintenanceManual: false });
     await reviewStartupMemory(ctx, storage, scope);
+    const reviewed = await research.run(ctx, storage, scope, reason === "manual" || !!live.maintenanceManual);
+    if (reviewed) maintained.research = reviewed;
   }
   return { ...ingested, pending: !!maintained.pending, saved: (ingested.saved || 0) + (maintained.changed || 0), maintenance: maintained, usage };
+}
+async function learnSkills(ctx, storage, scope) {
+  if (!state(storage, scope).settings.enabled || !ctx.api.registerLearnedSkill) return;
+  try {
+    const result = await skillLearning.run(ctx, storage, scope);
+    if (result?.pending || state(storage, scope).skillPending) save(storage, scope, { skillPending: !!result?.pending });
+    return result;
+  } catch (error) {
+    ctx.signal.throwIfAborted();
+    console.warn("[memory] 技能学习未完成", error.code || "skill_learning");
+  }
 }
 async function processForks(ctx, storage, scope, manual) {
   const live = state(storage, scope);
@@ -151,6 +174,10 @@ async function processForks(ctx, storage, scope, manual) {
   const usage = { assessed: 0 };
   const ingested = reason === "maintenance" ? { pending: false, saved: 0 }
     : await forkOrganizer.run(ctx, storage, scope, reason, reason !== "boundary", ctx.input?.snapshotId, ctx.input?.boundaryId);
+  if (!ingested.busy && !ingested.blocked) {
+    const learning = await learnSkills(ctx, storage, scope);
+    if (learning) ingested.skills = learning;
+  }
   if (ingested.pending || reason === "boundary") return { ...ingested, usage };
   const current = state(storage, scope);
   save(storage, scope, { forkManualRequested: false, maintenanceRequested: true, maintenanceManual: reason === "manual" || !!live.maintenanceManual,
@@ -161,6 +188,8 @@ async function processForks(ctx, storage, scope, manual) {
     save(storage, scope, { maintenanceRequested: false, maintenanceManual: false,
       maintenanceNextRun: nextRun(state(storage, scope).settings, Date.now()) });
     await reviewStartupMemory(ctx, storage, scope);
+    const reviewed = await research.run(ctx, storage, scope, reason === "manual" || !!live.maintenanceManual);
+    if (reviewed) maintained.research = reviewed;
   }
   return { ...ingested, pending: !!maintained.pending, saved: ingested.saved + (maintained.changed || 0), maintenance: maintained, usage };
 }
@@ -206,6 +235,7 @@ async function recover(ctx) {
       && storage.db.prepare("SELECT 1 FROM embedding_receipts WHERE chat_id=? AND collection=? LIMIT 1").get(chatId, retrieval.COLLECTION);
     if (due && (forks || changes?.items.length || live.job || get(storage, `plus:organizer-batch:${chatId}`) || ["scheduled", "maintenance"].includes(due))
       && (forks || (live.failures || 0) < 5 && !(live.retryAt > Date.now()))) await queue("dream");
+    if (!due && live.settings.enabled && live.skillPending) await queue("skills");
     if (!forks && live.settings.enabled && assessment.pending(storage, target).length) await queue("assess");
     const indexRetry = get(storage, `plus:indexRetry:${chatId}`, 0);
     const profileDue = require("./unified-profile-migration.cjs").pending(storage, target);
@@ -232,6 +262,8 @@ async function list(ctx) {
   if (input.chatsOnly) return chatFields;
   if (!scope.chatId) return { ...chatFields, settings: defaults(storage, scope), runs: { items: [] } };
   const live = state(storage, scope);
+  const skillStore = await skills.openSkills(ctx, storage, scope);
+  const publicLog = await publicStore.open(ctx, storage, scope);
   const jobResult = await ctx.api.jobs({ action: "list", chatId: scope.chatId, ...(input.jobsCursor ? { cursor: input.jobsCursor } : {}) }), jobs = jobResult.jobs || [];
   const activeJobs = jobs.filter(job => ["queued", "running"].includes(job.status));
   const runOffset = pageOffset(input.offset), runs = storage.dreamRepository.runs.list(scope, { offset: runOffset, meaningfulOnly: true });
@@ -251,8 +283,10 @@ async function list(ctx) {
   return { ...chatFields, settings: live.settings, inherited: !live.settingsOverride, style: live.style?.values || {}, styleLocked: !!live.styleLocked,
     jobs: jobPage.items, jobsNextCursor: jobPage.nextOffset != null ? jobPage.items.at(-1).id : jobResult.nextCursor || null,
     busy: processing.has(`${storage.root}:${scope.chatId}`) || activeJobs.some(job => job.action === "process"),
-    pending: !!live.job || !!live.forkManualRequested || !!get(storage, forkOrganizer.planKey(scope)) || !!get(storage, `plus:organizer-batch:${scope.chatId}`) || maintenance.pending(storage, scope), error: String(live.error || "").slice(0, 1000), lastRun: live.lastRun, nextRun: live.nextRun || live.maintenanceNextRun,
+    pending: !!live.job || !!live.settings.enabled && !!live.skillPending || !!live.forkManualRequested || !!get(storage, forkOrganizer.planKey(scope)) || !!get(storage, `plus:organizer-batch:${scope.chatId}`) || maintenance.pending(storage, scope), error: String(live.error || "").slice(0, 1000), lastRun: live.lastRun, nextRun: live.nextRun || live.maintenanceNextRun,
     checkpoint: checkpoints.view(storage, scope),
+    ...(skillStore ? { ...skillStore.page(), skillLog: skillStore.logs() } : {}),
+    ...(publicLog ? { researchLog: publicLog.logs() } : {}),
     runs: runPage, maintenance: maintenancePage.items, maintenanceNextOffset: maintenancePage.nextOffset,
     followups: followupPage.items, followupsNextOffset: followupPage.nextOffset };
 }
@@ -330,6 +364,13 @@ async function rollback(ctx, storage, scope, input) {
 }
 async function manage(ctx) {
   const { storage, scope } = current(ctx), input = ctx.input || {}, live = state(storage, scope);
+  if (["skillRead","skillArchive","skillRestore","skillPin","skillLog","skillPage"].includes(input.action)) {
+    const records = await skills.openSkills(ctx, storage, scope);
+    if (!records) throw Error("请选择群聊或主人的私聊");
+    return records.manage(input);
+  }
+  if (input.action === "researchSources") return (await publicStore.open(ctx, storage, scope))?.citations(input.id) || [];
+  if (input.action === "researchLog") return (await publicStore.open(ctx, storage, scope))?.logs(input.before) || { items: [] };
   if (input.action === "clearSourceIndex") return sourceRetrieval.clear(ctx, storage, scope);
   if (input.action === "startFromNow") return checkpoints.startNow(ctx, storage, scope,
     target => processing.has(`${storage.root}:${target.chatId}`) || dream.running.has(`${storage.root}:${target.chatId}`));
@@ -443,7 +484,8 @@ async function memory(ctx) {
         }
       }
     }
-    return { memoryProtocol: 2, items: result.records, count: result.records.length, retrieval: result.mode,
+    const publicReferences = await publicStore.references(ctx, storage, scope, result.records);
+    return { memoryProtocol: 2, ...(publicReferences.length ? { publicReferences } : {}), items: result.records, count: result.records.length, retrieval: result.mode,
       ...(attachments.length ? { attachments } : {}), ...(result.fallbackReason ? { fallbackReason: result.fallbackReason } : {}) };
   }
   if (input.action === "read" || input.action === "history") return ctx.api.memory({ action: input.action, chatId: scope.chatId, id, ...(input.offset ? { offset: input.offset, revision: input.revision } : {}) });
@@ -495,7 +537,9 @@ async function memory(ctx) {
     changeType: input.changeType || "edit", patch: { content: input.content }, requestKey });
   throw Error("记忆操作无效");
 }
-module.exports = { initialize, beforeModel, afterModel: async ctx => { const { storage, scope } = current(ctx); scheduling.activity(storage, scope, ctx.hook?.requestId || ctx.message.id, false); }, replyDelivered, conversationBoundary,
+module.exports = { initialize, beforeModel,
+  learnedSkill: ctx => { const { storage, scope } = current(ctx); return skills.load(ctx, storage, scope); },
+  afterModel: async ctx => { const { storage, scope } = current(ctx); scheduling.activity(storage, scope, ctx.hook?.requestId || ctx.message.id, false); }, replyDelivered, conversationBoundary,
   organize: async ctx => {
     if ((await ctx.api.getCapabilities?.())?.features?.conversationForks) throw Error("这批旧整理已结束，请从整理页继续");
     const { storage, scope } = current(ctx);

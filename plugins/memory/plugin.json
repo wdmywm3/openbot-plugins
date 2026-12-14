@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "memory",
-  "version": "2.6.21",
-  "description": "为统一记忆提供自动召回、人物画像、主题知识、常驻记忆和 Dream 整理。",
+  "version": "2.7.0",
+  "description": "为统一记忆提供自动召回、人物画像、主题知识、常驻记忆、技能学习和公开资料查证。",
   "extensions": {
     "com.openbot": {
       "displayName": "记忆 Plus",
@@ -30,6 +30,8 @@
         "memoryCategories",
         "conversationForks",
         "automaticMemoryIndex",
+        "learnedSkills",
+        "agentReadPlans",
         "pluginSettingScopes"
       ],
       "permissions": [
@@ -51,6 +53,7 @@
         "assets",
         "hook:loaded",
         "hook:beforeModel",
+        "hook:learnedSkill",
         "hook:afterModel",
         "hook:replyDelivered",
         "hook:conversationBoundary",
@@ -85,6 +88,10 @@
           "export": "beforeModel",
           "timeoutMs": 120000,
           "inputMode": "text"
+        },
+        {
+          "type": "learnedSkill",
+          "export": "learnedSkill"
         },
         {
           "type": "afterModel",
@@ -571,10 +578,10 @@
       },
       "metadata": {
         "requirements": [
-          "超大图片标记和索引失败隔离需要 OpenBot 0.1.102 或更新版本。",
-          "跨聊天共享授权即时刷新需要 OpenBot 0.1.132 或更新版本。"
+          "请先安装 OpenBot 0.2.7 或支持技能学习和只读查证的兼容版本。",
+          "查证公开资料需要在当前聊天启用并授权搜索插件。"
         ],
-        "changelog": "记忆使用统计只从产生记录的聊天同步，暂时无法读取的旧记录稍后再试。"
+        "changelog": "群聊和主人私聊可从本聊天的原话和记忆中学习通用技能。技能可跨群使用，记忆留在原聊天。查证公开资料时先普通搜索，必要时再深入调查。"
       }
     }
   }

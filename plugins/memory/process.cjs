@@ -29,7 +29,7 @@ readline.createInterface({ input: process.stdin }).on("line", async line => {
     })]));
     const ctx = { ...message.context, api, dataRoot: message.dataRoot, signal: job.controller.signal };
     if (typeof handlers[message.exportName] !== "function") throw Error("插件入口不存在");
-    if (message.exportName !== "stopping") await handlers.initialize(ctx);
+    if (!["stopping", "learnedSkill"].includes(message.exportName)) await handlers.initialize(ctx);
     ctx.signal.throwIfAborted();
     const result = await handlers[message.exportName](ctx);
     send({ type: "result", runId: message.runId, result });

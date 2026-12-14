@@ -105,7 +105,9 @@ async function search(ctx, storage, scope, query, limit = 8, options = {}) {
   } catch (error) { fallbackReason = String(error.message || error); }
   for (const [id, score] of scores) {
     const usage = get(storage, `plus:score:${id}:${byId.get(id)?.revision}`);
-    if (usage) scores.set(id, score * Math.max(0.5, Math.min(1.2, 1 + (usage.used - 2 * usage.misapplied) / Math.max(10, usage.selected))));
+    const feedback = usage ? Math.max(0.5, Math.min(1.2, 1 + (usage.used - 2 * usage.misapplied) / Math.max(10, usage.selected))) : 1;
+    // A direct long-term write breaks close matches, never creates a match.
+    scores.set(id, score * feedback * (byId.get(id)?.direct ? 1.025 : 1));
   }
   const selected = [...scores].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, limit), groups = [], seen = new Set();
   for (const [id] of selected) {
@@ -138,7 +140,7 @@ async function search(ctx, storage, scope, query, limit = 8, options = {}) {
       conditions, progress, validFrom, validTo, read: { action: "read", id, revision, offset: recallOffset || 0, limit: 768 } }; });
     const size = JSON.stringify(values).length; if (used + size > 3500) continue; used += size; records.push(...values);
   }
-  records.sort((a, b) => a.id.localeCompare(b.id) || a.read.offset - b.read.offset);
+  // Keep relevance order for the shared per-utterance budget. Ties were resolved by ID above.
   return { records, mode, fallbackReason };
 }
 module.exports = { index, search, remove, COLLECTION };

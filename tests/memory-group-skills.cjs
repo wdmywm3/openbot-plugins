@@ -1,0 +1,176 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+const { DatabaseSync } = require("node:sqlite");
+const host = path.resolve(process.env.OPENBOT_HOST_ROOT || path.join(__dirname,"../../openbot"));
+const sdk = name => require(path.join(host,"electron/lib",name));
+const { createConversationSourceRepository } = sdk("context/conversation-source-repository.cjs");
+const { createPluginSources } = sdk("plugins/plugin-sources.cjs");
+const { open, close } = require("../plugins/memory/storage.cjs");
+const { save, get } = require("../plugins/memory/unified-state.cjs");
+const { run, material, select, compile } = require("../plugins/memory/skill-learning.cjs");
+const { openSkills, catalog, load } = require("../plugins/memory/skill-store.cjs");
+const { createUnifiedMemoryRepository } = sdk("context/unified-memory-repository.cjs");
+const { toolEvidence } = sdk("context/conversation-materials.cjs");
+const { put } = require("../plugins/memory/unified-state.cjs");
+const root = fs.mkdtempSync(path.join(os.tmpdir(),"openbot-group-knowledge-"));
+const db = new DatabaseSync(":memory:");
+db.exec("CREATE TABLE channel_events(channel_id TEXT,chat_id TEXT,event_id TEXT,event_encoding TEXT,event_json BLOB,PRIMARY KEY(channel_id,chat_id,event_id))");
+const sources = createConversationSourceRepository(db);
+const mem = createUnifiedMemoryRepository(db,{source:(scope,id)=>sources.get(scope,id)});
+const stream = createPluginSources({repository:sources,excludedFromMemory:mem.sourceExcluded});
+const scope = {channelId:"bot",chatId:"onebot:group:original:thread:design"};
+const other = {...scope,chatId:"onebot:group:destination"};
+const actor = {...scope,id:"plugin:memory",permissions:["read","write","manage","forget"].map(x=>"memory:"+x)};
+const storage = open(root), name = "check-export-color";
+const rules = [
+  {when:"印刷交付",then:"核对印厂的色彩配置"},
+  {when:"屏幕交付",then:"核对目标设备的色域"},
+];
+function add(i, content) {
+  const id = "original-" + i;
+  sources.record(scope,{id,source:"chat",direction:"in",sender:{id:"speaker-"+i,name:"发言者"+i},content,createdAt:Date.now()});
+  const raw = sources.get(scope,id);
+  return {chatId:scope.chatId,id,version:raw.version};
+}
+const background = "这是交付时的背景。".repeat(80);
+const refs = rules.map(({when,then},i)=>add(i,"请记住，"+background+when+"时，应该"+then+"。"+background));
+let nextMemory=0;
+function remember(i, content, extra={}) {
+  return mem.memory({...actor,id:"user:speaker-"+i},{action:"create",requestKey:"remember-"+ ++nextMemory,
+    record:{kind:"fact",tier:"long_term",status:"active",sources:[refs[i]],content,...extra}});
+}
+let account = "same-bot", registered = 0, generate = 0, home, rejected = false, mutate;
+const ctx = {signal:new AbortController().signal,hook:{query:"核对交付"},api:{
+  getCapabilities:async()=>({features:{learnedSkills:true},conversationBinding:{account,groupChatId:scope.chatId,privateOwner:false}}),
+  sources:async input=>{assert.equal(input.chatId,scope.chatId);return stream(scope,input);},
+  memorySpace:async input=>{
+    assert.equal(input.chatId,scope.chatId);
+    const list = mem.memorySpace(actor,input);
+    home=list.spaces.find(s=>s.kind==="chat" && s.ownerId===scope.chatId)?.id;
+    return {spaces:[{kind:"chat",id:"shared",ownerId:other.chatId},...list.spaces]};
+  },
+  memory:async input=>{
+    assert.equal(input.chatId,scope.chatId);
+    if(input.action==="changes")assert.equal(input.spaceId,home);
+    if(input.action==="read")assert.notEqual(input.id,"foreign");
+    const value = mem.memory(actor,input);
+    if(input.action==="changes")value.items.push({spaceId:"shared",id:"foreign",revision:1});
+    return value;
+  },
+  registerLearnedSkill:async input=>{
+    registered++;
+    assert.deepEqual(input.sources,refs.map(({id,version})=>({id,version})));
+    assert(!/speaker-|发言者|original-|记忆摘要/.test(input.content));
+    return {receipt:"1".repeat(64)};
+  },
+  generate:async ({prompt})=>{
+    generate++;
+    const data=JSON.parse(prompt);
+    assert(!/speaker-|发言者|original-|onebot:|不应被读到/.test(prompt));
+    const records=data.records || data.evidence;
+    const plan=rules.map(rule=>({...rule,source:records.find(r=>r.teaching && r.text.includes(rule.when))?.n})).filter(r=>r.source);
+    if(data.dimension==="skill_discover"){
+      assert(data.memories?.some(m=>m.direct && m.text.includes("记忆摘要") && m.partial && m.text.includes("结尾纠正")));
+      assert(plan.length,"directions in the middle of a long teaching statement should be available");
+      assert.equal(records.filter(r=>r.teaching).length,plan.length);
+      assert.equal(new Set(records.filter(r=>r.teaching).map(r=>r.speaker)).size,plan.length);
+      return {text:{action:"create",name,lesson:"依照媒介选择色彩核对项。",rules:plan,refs:plan.map(r=>r.source)}};
+    }
+    if(data.dimension==="skill_author"){
+      assert(!data.memories,"write from selected original evidence only");
+      return {text:{title:"按交付媒介检查颜色",trigger:"核对文件导出色彩",exclude:"仅修订文字",
+      steps:plan.map(r=>({text:r.when+"时，"+r.then,refs:[r.source]})),
+      check:{text:"确认目标媒介和色彩配置一致。",refs:plan.map(r=>r.source)}}};
+    }
+    assert.equal(data.dimension,"skill_review");
+    assert.equal(data.skill.name,name);
+    mutate?.();
+    return {text:{transferable:!rejected,sameTaskType:true,grounded:true,useful:true,scoped:true,positive:"海报送印先核实印厂配置",
+      negative:"只修改标题",reason:"不同媒介需要不同的色彩判断。"}};
+  }
+}};
+
+function groupEvidenceChecks(){
+  const speaker = (seq,speakerId)=>({id:"m"+seq,kind:"群成员",fresh:true,speakerId,seq,text:"已核对正确"});
+  const items=new Map([[1,speaker(1,"one")],[2,{kind:"已送达",seq:2}],[3,speaker(3,"two")],
+    [4,speaker(4,"two")],[5,{kind:"已送达",seq:5}],[6,speaker(6,"two")]]);
+  const plan={action:"create",name,lesson:"检查交付",cases:[{goal:1,result:3},{goal:4,result:6}],refs:[1,3,4,6]};
+  assert.equal(select(plan,items,[]).action,"skip");
+  items.get(3).speakerId="one";
+  assert.equal(select(plan,items,[]).action,"create");
+  const proof=toolEvidence({requestId:"first",channelPrincipal:{source:"channel",...scope,messageType:"group",senderId:"",
+    groupMessageSources:[{messageId:"m1",senderId:"one"}]}},"compare",{requestMessageId:"m1"},{ok:true,private:"原始工具输出"});
+  const receipt=material({...proof.material,version:"b".repeat(64)},null);
+  assert(receipt.receipt && !receipt.text.includes("原始工具输出"));
+  items.set(3,{...receipt,seq:3});
+  assert.equal(select(plan,items,[]).action,"create");
+  items.get(3).requestMessageId="m2";
+  assert.equal(select(plan,items,[]).action,"skip");
+  const v={title:"核对导出",trigger:"核对颜色",exclude:"仅改文字",steps:[{text:"确认交付场景",refs:[1]},{text:"核对配置",refs:[4]}],check:{text:"检查配置",refs:[6]}};
+  assert(compile(name,v,items));
+  for (const title of ["本群专用","转发给群主","联系 @小张","照抄收款编号 123 456 78","沿用内部约定"])
+    assert(!compile(name,{...v,title},items));
+  items.get(4).speakerName="小冬";
+  assert(!compile(name,{...v,title:"用小冬的数据"},items));
+}
+
+(async()=>{
+  try {
+    groupEvidenceChecks();
+    save(storage,scope,{settingsOverride:{enabled:true}});
+    for(let i=2;i<20;i++)add(i,"这是一条无关话题。");
+    const first=await openSkills(ctx,storage,scope);
+    assert(!await openSkills(ctx,storage,other));
+    assert(!await openSkills(ctx,storage,{...scope,chatId:"onebot:group:original"}));
+    await run(ctx,storage,scope);
+    assert.equal(generate,0);
+    const key="plus:skills:"+first.space;
+    assert(get(storage,key).tail.every(r=>!refs.some(old=>old.id===r.id)));
+    remember(0,"记忆摘要，印刷交付的颜色核对。"+background.repeat(6)+"结尾纠正，按印厂提供的配置核对。");
+    remember(0,"不应被读到的人物偏好",{kind:"preference",subjectRefs:["speaker-0"]});
+    remember(0,"不应被读到的个人习惯",{subjectRefs:["speaker-0"]});
+    remember(0,"不应被读到的无来源记录",{sources:[]});
+    assert.equal((await run(ctx,storage,scope)).action,"candidate");
+    assert.equal(registered,0);
+    const secondNote=remember(1,"记忆摘要，屏幕交付的颜色核对",{kind:"experience"});
+    assert.equal((await run(ctx,storage,scope)).action,"create",JSON.stringify(first.logs()));
+    assert.equal(registered,1);
+    assert(!JSON.stringify(get(storage,key)).includes("记忆摘要"));
+    assert.equal(await run(ctx,storage,scope),undefined);
+    const receiver={...ctx,api:{getCapabilities:async()=>({features:{learnedSkills:true},conversationBinding:{account,groupChatId:other.chatId}})}};
+    const peer=await openSkills(receiver,storage,other);
+    assert(!peer.localSources(peer.find(name)));
+    assert(!get(storage,"plus:skills:"+peer.space));
+    assert.equal(peer.logs().items.length,0);
+    assert.deepEqual(Object.keys((await catalog(receiver,storage,other))[0]).sort(),["description","name","receipt","revision"]);
+    const loaded=await load({...receiver,hook:{action:"read",name,revision:1}},storage,other);
+    assert.deepEqual(Object.keys(loaded),["content"]);
+    assert(loaded.content.includes("核对目标设备的色域"));
+    assert(!JSON.stringify(loaded).includes("记忆摘要"));
+    assert.equal((await peer.manage({action:"skillRead",name,version:1})).content,loaded.content);
+    account="another-bot";
+    assert.deepEqual(await catalog(receiver,storage,other),[]);
+    const replay=async()=>{
+      const store=await openSkills(ctx,storage,scope);
+      put(storage,"plus:skills:"+store.space,{after:sources.head(scope).upper});
+      const result=await run(ctx,storage,scope);
+      assert.equal(store.list().length,0);
+      return result;
+    };
+    rejected=true;assert.equal((await replay()).action,"reject");rejected=false;
+    account="changed-memory";
+    mutate=()=>mem.memory({...actor,explicitForget:true},{action:"forget",id:secondNote.id,requestKey:"forget-one",expectedRevision:1,reason:"撤回教学记录"});
+    assert.equal((await replay()).action,"skip");
+    assert.equal(registered,1);
+    account="skip-old";
+    save(storage,scope,{scanStart:{cursor:sources.head(scope).upper}});
+    const count=generate;
+    await run(ctx,storage,scope);
+    assert.equal(generate,count);
+    console.log("Group knowledge: linked local memories, independent statements, transfer review, source boundaries, author checks and changes during review passed");
+  } finally {
+    close(); db.close();
+    if(path.dirname(root)===os.tmpdir() && path.basename(root).startsWith("openbot-group-knowledge-"))fs.rmSync(root,{recursive:true,force:true});
+  }
+})().catch(error=>{console.error(error);process.exitCode=1});
