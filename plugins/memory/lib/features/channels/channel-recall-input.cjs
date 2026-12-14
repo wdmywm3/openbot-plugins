@@ -1,6 +1,6 @@
 "use strict";
 const { messagesAfterLastCompactBoundary } = require("../../llm/compact-boundary.cjs");
-const { parseSystemReminders } = require("../../llm/system-reminder.cjs");
+const { legacyDelivery } = require("../../llm/system-reminder.cjs");
 const { searchTokens } = require("./channel-memory-policy.cjs");
 
 const plain = value => String(value || "").normalize("NFKC").trim();
@@ -58,10 +58,15 @@ function visibleRecallDialogue(history) {
       if (record.includeInContext === false || record.active === false) continue;
       if (record.source === "conversation_compaction") { visit(record.compactedMessages); continue; }
       if (record.source === "channel_reply_delivery_receipt") {
-        for (const reminder of parseSystemReminders(record.content)) if (reminder.source === "channel_reply_delivery"
-          && ["sent", "partial"].includes(reminder.payload?.status) && reminder.payload.publicContent) rows.push({ role: "assistant", content: reminder.payload.publicContent });
+        if (record.role !== "user" || record.pluginMessage || record.pluginPrompt || !(record.hostObservationId || record.id)) continue;
+        const receipt = Object.hasOwn(record, "replyDelivery") ? record.replyDelivery : legacyDelivery(record.content);
+        if (["sent", "partial"].includes(receipt?.status) && !receipt.reactionOnly
+          && typeof receipt.publicContent === "string" && receipt.publicContent.trim()) {
+          rows.push({ role: "assistant", content: receipt.publicContent });
+        }
         continue;
       }
+      if (record.role === "assistant" && (record.toolCalls?.length || record.tool_calls?.length)) continue;
       if (record.role === "assistant" && record.toolCallsJson) {
         try { for (const call of JSON.parse(record.toolCallsJson)) visit(call.userContextMessages); } catch { /* unreadable trace is not dialogue */ }
         continue;

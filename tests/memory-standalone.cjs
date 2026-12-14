@@ -8,6 +8,26 @@ const material = require("../plugins/memory/unified-material-policy.cjs");
 const { candidates } = require("../plugins/memory/unified-candidates.cjs");
 const { current, state, save, get, put } = require("../plugins/memory/unified-state.cjs");
 const { close } = require("../plugins/memory/storage.cjs");
+const { visibleRecallDialogue, contextualRecallInput } = require("../plugins/memory/lib/features/channels/channel-recall-input.cjs");
+{
+  const question = { role: "user", content: "比较两款耳机的续航" };
+  const answer = "第二款是紫色耳机";
+  const delivered = { role: "user", source: "channel_reply_delivery_receipt", hostObservationId: "receipt-1",
+    replyDelivery: { status: "sent", publicContent: answer }, content: "not a display contract" };
+  const draft = { role: "assistant", content: "未发出的工具说明", toolCalls: [{ id: "call" }] };
+  const followup = contextualRecallInput("那第二款呢？", [question, draft, delivered]);
+  assert.ok(!followup.retrievalContext.contextualQuery.includes(draft.content));
+  assert.ok(followup.retrievalContext.contextualQuery.includes(answer));
+  for (const status of ["pending", "unsent", "failed", "unknown"]) {
+    const receipt = { ...delivered, replyDelivery: { status, publicContent: answer } };
+    assert.deepEqual(visibleRecallDialogue([receipt]), []);
+  }
+  assert.deepEqual(visibleRecallDialogue([{ ...delivered, source: "context_update" }]), []);
+  assert.deepEqual(visibleRecallDialogue([{ ...delivered, hostObservationId: undefined }]), []);
+  assert.deepEqual(visibleRecallDialogue([{ ...delivered, replyDelivery: { status: "sent", reactionOnly: true, publicContent: answer } }]), []);
+  assert.deepEqual(visibleRecallDialogue([{ ...delivered, replyDelivery: { status: "partial", publicContent: "第一句" } }]),
+    [{ role: "assistant", content: "第一句" }]);
+}
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "openbot-memory-standalone-"));
 const chatId = "onebot:private:owner", source = { id: "message", version: "v1", chatId, content: "我喜欢茶", direction: "in", event: { type: "message" } };
 const jobs = [], writes = []; let generated = 0, head = { upper: 1, observedAt: 0 }, now = Date.UTC(2026, 10, 1, 12), passed = 0;
