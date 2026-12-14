@@ -1,7 +1,8 @@
 "use strict";
 const assert = require("node:assert/strict"), path = require("node:path");
-module.exports = async ({ fromHost, runtime, channel, plugin, action, scope, root, legacyRunId }) => {
-  const { chromium, expect } = fromHost("playwright/test"), browser = await chromium.launch({ headless: true });
+module.exports = async ({ fromHost, runtime, channel, plugin, action, scope, root, directoryPicks, legacyRunId }) => {
+  const { chromium, expect } = fromHost("playwright/test"), browser = await chromium.launch({ headless: true,
+    executablePath: process.env.OPENBOT_CHROMIUM_PATH || undefined });
   let page;
   try {
     page = await browser.newPage({ viewport: { width: 1060, height: 760 } }); const errors = [];
@@ -16,6 +17,25 @@ module.exports = async ({ fromHost, runtime, channel, plugin, action, scope, roo
     await expect(view.locator("#items .item")).not.toHaveCount(0);
     await view.locator("#skills > summary").click();
     await expect(view.locator("#skill-items")).toContainText("按版本去重统计反馈");
+    const shared = view.locator("#skill-items details").filter({hasText:"核对多场报名"});
+    await shared.locator("summary").click();
+    const save = shared.getByRole("button", { name:"导出技能", exact:true });
+    await expect(view.getByRole("button", { name:"导出技能", exact:true })).toHaveCount(1);
+    const file = path.join(root, "reconcile-registrations", "SKILL.md");
+    let dismiss;
+    directoryPicks.push(new Promise(resolve => { dismiss = resolve; }));
+    await save.click();
+    await expect(save).toBeDisabled();
+    dismiss(null);
+    await expect(save).toBeEnabled();
+    assert(!require("node:fs").existsSync(file));
+    await expect(view.locator("#error")).toBeEmpty();
+    await save.click();
+    await expect.poll(() => require("node:fs").existsSync(file)).toBe(true);
+    assert.match(require("node:fs").readFileSync(file,"utf8"), /按场次和报名编号去重/);
+    await save.click();
+    await expect(view.locator("#error")).toContainText("同名");
+    await shared.locator("summary").click();
     await view.locator("#skill-log > summary").click();
     await expect(view.locator("#skill-events")).toContainText("使用");
     await view.locator("#skills > summary").click();

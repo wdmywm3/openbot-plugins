@@ -68,7 +68,9 @@ async function main() {
     let installed = false, idleGenerations = 0;
     const media = createPluginAssets({ root: dataRoot });
     dataStore = createPluginDataStore({ rootFor: () => path.join(dataRoot, "files"), ...(postgres ? { postgres: () => postgres.connection } : {}) });
+    const directoryPicks = [];
     const runtimeDeps = { fs, path, store, retrieval, sourceRepository: storage.sourceRepository, pluginAssets: media,
+      selectPluginDirectory: async () => directoryPicks.length ? directoryPicks.shift() : root,
       unifiedMemoryRepository: storage.unifiedMemoryRepository, activityRepository: storage.activityRepository,
       ensureStoreArray: key => store.data[key] || [], resolveChannel: () => channel, botPluginsFor: () => installed ? [plugin] : [],
       makeId: () => crypto.randomUUID(), safeError: error => error.message || String(error), isNapCatOneBotChannel: () => true,
@@ -246,8 +248,8 @@ async function main() {
     assert((await records()).length, "disable preserves host memory independently of the strategy plugin");
     await call("manage", { chatId: scope.chatId, action: "settings", settings: { enabled: true, schedule: "daily", dailyTime: "03:00", idleMinutes: 0 } });
     runtimeDeps.conversationForks = { request: async () => ({ snapshots: [] }) };
-    await require("./helpers/learned-skill.cjs").exercise({ call, storage, scope, runtime, channel, principal, payload, runDream });
-    if (process.env.OPENBOT_TEST_MEMORY_UI === "1") await require("./memory-ui.cjs")({ fromHost, runtime, channel, plugin, action, scope, root, legacyRunId: runId });
+    await require("./helpers/learned-skill.cjs").exercise({ call, storage, scope, runtime, channel, principal, payload, runDream, root });
+    if (process.env.OPENBOT_TEST_MEMORY_UI === "1") await require("./memory-ui.cjs")({ fromHost, runtime, channel, plugin, action, scope, root, directoryPicks, legacyRunId: runId });
     fs.writeFileSync(path.join(dataRoot, "context/full-data-restore.json"), JSON.stringify({ restoredAt: Date.now() }));
     assert.equal((await call("list", { chatId: scope.chatId })).settings.enabled, false, "restore marker pauses private scheduler state");
     console.log("Memory lifecycle: real host SDK/actions/jobs, optional absence, enable/disable, scoped legacy export/import, notes/revisions/journals, repeated import, public prompt injection and restore pause passed");

@@ -119,6 +119,17 @@ function renderSkills(result){
    if(skill.status==='archived')actions.append(control('恢复','skillRestore'));
    if(['active','idle'].includes(skill.status)){
      actions.append(control(skill.pinned?'取消固定':'固定','skillPin',{pinned:!skill.pinned}));
+     if(api.exportLearnedSkill){
+       const save=button('导出技能',async()=>{
+         if(view!==generation||save.disabled)return;
+         save.disabled=true;
+         try{
+           const result=await api.exportLearnedSkill({chatId,name:skill.name,revision:skill.version});
+           if(!result.canceled)api.notify('已导出 '+result.folder+'/SKILL.md','success');
+         }finally{save.disabled=false;}
+       });
+       actions.append(save);
+     }
      if(!skill.pinned)actions.append(control('归档','skillArchive'));
    }
    row.append(body,actions);

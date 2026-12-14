@@ -210,6 +210,16 @@ async function load(ctx, storage, scope) {
   const store = await openSkills(ctx, storage, scope), input = ctx.hook;
   if (store && input.action === "revoke") return store.revoke(input.entries);
   const row = store?.find(input.name);
+  if (input.action === "export") {
+    if (ctx.principal?.source !== "desktop") throw Error("请在整理页面导出技能");
+    if (!row) throw Error("技能不存在");
+    if (row.version !== input.revision) throw Error("技能版本已变化，请刷新后再试");
+    if (row.status === "revoked") throw Error("技能依据已失效");
+    if (!["active", "idle"].includes(row.status)) throw Error("只能导出可用的技能");
+    const method = store.version(row);
+    if (!method) throw Error("技能正文不存在");
+    return { description: row.description, content: method.content, receipt: method.receipt };
+  }
   if (!row || row.version !== input.revision || !["active","idle"].includes(row.status))
     throw Error("技能已停用，请重新选择");
   if (input.action === "used") return store.use(row, input.requestId);

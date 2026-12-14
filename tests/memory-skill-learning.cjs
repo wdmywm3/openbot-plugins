@@ -74,6 +74,9 @@ function receipt(i,ok=true) {
     binding.privateOwner=true;
     assert(!await openSkills(ctx,storage,{...scope,chatId:"onebot:group:g"}));
     const hook=(action,requestId="turn")=>load({...ctx,hook:{action,requestId,name,revision:1}},storage,scope);
+    const exportSkill = () => load({...ctx,principal:{source:"desktop"},hook:{action:"export",name,revision:row().version}},storage,scope);
+    await assert.rejects(hook("export"), /整理页面/);
+    assert.deepEqual(Object.keys(await exportSkill()).sort(),["content","description","receipt"]);
     at+=14*DAY-1;await openSkills(ctx,storage,scope);assert.equal(row().status,"active");
     at++;await openSkills(ctx,storage,scope);assert.equal(row().status,"idle");
     assert.deepEqual(await catalog(ctx,storage,scope),[]);
@@ -84,7 +87,7 @@ function receipt(i,ok=true) {
     const manage=(action,extra={})=>store.manage({name,version:row().version,action,...extra});
     at+=30*DAY-1;await openSkills(ctx,storage,scope);assert.equal(row().status,"idle");
     at++;await openSkills(ctx,storage,scope);assert.equal(row().status,"archived");
-    await assert.rejects(hook("read"));await manage("skillRestore");assert.equal(row().status,"active");
+    await assert.rejects(hook("read"));await assert.rejects(exportSkill());await manage("skillRestore");assert.equal(row().status,"active");
     await manage("skillPin",{pinned:true});at+=40*DAY;await openSkills(ctx,storage,scope);assert.equal(row().status,"active");
     await manage("skillPin",{pinned:false});await manage("skillArchive");await manage("skillRestore");
     const alwaysNew = () => repo.record(scope,{...fixture.record(5),id:"more-"+at++, content:"请补充跨版本的核对方法。"});
@@ -111,9 +114,11 @@ function receipt(i,ok=true) {
     change=data=>({action:"pause",name,refs:[data.records.at(-1).n],lesson:"原来的去重方法已被明确纠正。",cases:[]});
     assert.equal((await run(ctx,storage,scope)).action,"pause");
     assert.equal(row().status,"paused");
+    await assert.rejects(exportSkill());
     assert.deepEqual(await catalog(ctx,storage,scope),[]);
     excluded.add("skill-source-3");
     await assert.rejects(manage("skillRead"));assert.equal(row().status,"revoked");
+    await assert.rejects(exportSkill(),/失效/);
     assert.equal(events()[0].action,"revoke");
     binding.account="focus";
     save(storage,scope,{scanStart:{cursor:repo.head(scope).upper}});

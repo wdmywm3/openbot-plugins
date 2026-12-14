@@ -56,7 +56,7 @@ function generate(data) {
   assert(!data.lesson);
   return { transferable:true, sameTaskType:true, grounded:true, useful:true, scoped:true, positive:"工单在新版出现两次、旧版一次时各计一单。", negative:"按渠道统计转发次数。", reason:"两次独立汇总都得到核对确认。" };
 }
-async function exercise({ call, storage, scope, runtime, channel, principal, payload, runDream }) {
+async function exercise({ call, storage, scope, runtime, channel, principal, payload, runDream, root }) {
   const { chatId } = scope;
   for (let i=1;i<=8;i++) await storage.sourceRepository.recordAsync(scope,record(i));
   await runDream();
@@ -120,7 +120,36 @@ async function exercise({ call, storage, scope, runtime, channel, principal, pay
   assert.deepEqual(local.skillLog.items.map(r=>r.action),["use"]);
   assert(!JSON.stringify(local.skillLog).includes("skill-source-"));
   assert.equal((await read()).skills[0].uses,2);
+  const view = await runtime.openPluginView(channel.id, "memory", "library");
+  assert(view.actions.includes("@skills.export"));
+  const save = (extra = {}) => runtime.callPluginViewAction(view.token, "@skills.export",
+    { chatId: receive.chatId, name, revision: 1, ...extra });
+  await assert.rejects(save({ name: "../escape" }));
+  await assert.rejects(save({ chatId: "onebot:private:stranger" }));
+  await assert.rejects(save({ revision: 2 }), /版本/);
+  const saved = await save({ content: "untrusted", directory: "untrusted" });
+  assert.deepEqual(saved, { canceled: false, folder: name });
+  const folder = path.join(root,name), file = path.join(folder,"SKILL.md");
+  assert.deepEqual(fs.readdirSync(folder), ["SKILL.md"]);
+  const text = fs.readFileSync(file,"utf8");
+  const { meta, body } = sdk("./electron/lib/features/frontmatter.cjs").splitFrontmatter(text);
+  assert.deepEqual(meta,{name,description:entry.description});
+  assert.equal(body.trim(),original.content.trim());
+  assert.doesNotMatch(text,/skill-source-|onebot:|docs\.example|receipt|拿铁|untrusted/);
+  const storeCopy = { root:path.join(root,"roundtrip"),data:{skills:[]},save(){} };
+  const installer = sdk("./electron/lib/features/skill-storage-service.cjs").createSkillStorageService({
+    fs,path,electronDir:path.join(root,"test-app","electron"),getStore:()=>storeCopy,
+    ensureStoreArray:key=>storeCopy.data[key],ensureDir:dir=>fs.mkdirSync(dir,{recursive:true}) });
+  const installed = await installer.installSkillFolder(folder);
+  assert.equal(installed.name,name);
+  assert.equal(installed.content,text);
+  await assert.rejects(save(), /同名/);
+  assert.equal(fs.readFileSync(file,"utf8"), text);
   await storage.sourceRepository.recordAsync(scope,{...record(3),deleted:true});
+  await assert.rejects(save({chatId}), /失效/);
+  await assert.rejects(save(), /失效/);
+  assert.equal(fs.readFileSync(file,"utf8"), text);
+  await runtime.closePluginView(view.token);
   await assert.rejects(runtime.readPluginSkillForModel(entry.id,{},context));
   const after=await read();
   assert.equal(after.skills[0].uses,2);
