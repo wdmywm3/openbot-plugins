@@ -3,6 +3,7 @@ const { CATEGORY } = require("./unified-memes.cjs");
 
 // Duplicate lookup is a submission requirement for each proposed record. It is
 // scoped to this chat's own space and bounded independently of model searches.
+const demand = require("./unified-on-demand.cjs");
 const { identity } = require("./unified-candidates.cjs");
 const PAGE_SIZE = 100;
 const available = item => item && ["active", "pending"].includes(item.status);
@@ -13,6 +14,8 @@ function descriptor(item, scope) {
 }
 function queries(item, scope) {
   const value = descriptor(item, scope);
+  const field = demand.lookup(item);
+  if (field) return [{ kind: value.kind, query: field.object }];
   if (item.category === CATEGORY && value.subjectId) return [{ kind: value.kind, category: CATEGORY, query: value.subjectId }];
   // Subject-only lookup finds paraphrases whose prose no longer contains the
   // structured attribute/value. Unattributed facts use bounded text queries.
@@ -32,6 +35,7 @@ async function resolveExisting(ctx, scope, supplied = [], proposals = [], { prof
     ? (await ctx.api.memorySpace({ action: "list", chatId: scope.chatId })).spaces?.find(item => item.kind === "chat" && item.ownerId === scope.chatId) : null;
   ctx.signal.throwIfAborted();
   const known = new Map(), reads = new Map(), searches = new Map();
+  const details = proposals.filter(demand.lookup), lookups = new Set(details.map(demand.key).filter(Boolean));
   const identities = new Set(proposals.map(identity)), related = new Set(relatedIds);
   const fieldKey = (subject, field) => JSON.stringify([subject, field]);
   const fields = new Set(proposals.flatMap(record => {
@@ -39,7 +43,7 @@ async function resolveExisting(ctx, scope, supplied = [], proposals = [], { prof
     return [profile.field, profile.usage].filter(Boolean).map(field => fieldKey(record.subjectRefs?.[0], field));
   }));
   function relevant(item) {
-    if (related.has(item.id) || identities.has(identity(item))) return true;
+    if (related.has(item.id) || identities.has(identity(item)) || lookups.size && (lookups.has(demand.key(item)) || details.some(record => demand.sameSource(item, record)))) return true;
     const profile = item.attributes?.profile || {};
     return item.subjectRefs?.some(subject => [profile.field, profile.usage].some(field => field && fields.has(fieldKey(subject, field))));
   }

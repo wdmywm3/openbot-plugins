@@ -43,6 +43,140 @@ function commit(plan, who = scope) {
 const read = (id, who = scope) => repo.memory(actor(who), { action: "read", id, mode: "history" }).item;
 const current = (who = scope) => repo.memory(actor(who), { action: "search" }).items;
 
+async function checkDetails() {
+  const home = { ...scope, chatId: "onebot:private:alice" };
+  const runtime = require("../plugins/memory/unified-runtime.cjs");
+  const retrieval = require("../plugins/memory/unified-retrieval.cjs");
+  const ctx = { ...context(home), config: {}, input: home };
+  const { storage } = require("../plugins/memory/unified-state.cjs").current(ctx);
+  const use = "增印时让排版师照这套版式出片", loss = "字会被书脊遮住，整批内页要报废";
+  const binding = { object: "浮光图册", attribute: "装订留量", value: "九毫米", anchor: "内侧留", conditions: ["锁线版"],
+    cues: ["书脊边距", "订口留多少"], loss };
+  function fact(row, lookup, reason = use) {
+    return proposal(row, row.content, { basis: "stable", reason, lookup });
+  }
+  const persist = async (text, field, reason) => {
+    const row = source(text, home);
+    return commit(await extract(fact(row, field, reason), row, home), home)[0];
+  };
+  const index = async () => {
+    for (let i = 0; i < 10; i++) if (!(await retrieval.index(ctx, storage, home)).pending) return;
+    assert.fail("文字索引未推进");
+  };
+  const search = async query => (await runtime.recall({ ...ctx, input: { ...home, query, limit: 1 } })).items[0];
+  const note = "浮光图册锁线版内侧留九毫米";
+  const book = await persist(note, binding);
+  const old = read(book.id, home);
+  assert.equal(old.tier, "long_term");
+  assert.deepEqual(old.conditions, ["锁线版"]);
+  assert.equal((await persist(note, binding)).id, book.id);
+  const glue = await persist("浮光图册胶装版内侧留十二毫米", { ...binding, value: "十二毫米", conditions: ["胶装版"] });
+  assert.notEqual(glue.id, book.id);
+  const second = await persist("春山图册锁线版内侧留九毫米", { ...binding, object: "春山图册" });
+  assert.notEqual(second.id, book.id);
+  const kiln = { object: "松月釉", attribute: "降温曲线", value: "每小时降八十度", anchor: "出窑前", cues: ["冷却速度", "降温多快"],
+    loss: "骤冷会让釉面开裂，整窑都得重烧" };
+  const fired = await persist("松月釉出窑前每小时降八十度", kiln, "烧下一批茶盏时给窑炉设程序");
+  assert.equal(read(fired.id, home).status, "active");
+  for (const [i, title] of ["封面", "扉页", "目录", "色样", "书签", "书套", "环衬", "衬纸", "页码", "封底"].entries()) {
+    await persist("浮光图册锁线版" + title + "用色号" + (i + 10), { ...binding, attribute: title + "色号", value: "色号" + (i + 10),
+      anchor: title + "用", cues: [title + "配色"], loss: "混用油墨会导致色差和返工" });
+  }
+  const untyped = source("浮光图册锁线版内侧留九毫米", home);
+  assert.equal(retention.admission(fact(untyped, undefined), [untyped], home).status, "pending");
+  for (const patch of [{ anchor: "未出现的依据" }, { value: "十一毫米" }, { loss: "" }, { loss: use },
+    { conditions: ["精装版"] }, { object: "春山图册" }, { cues: ["一","二","三","四","五"] }]) {
+    assert.equal(retention.admission(fact(untyped, { ...binding, ...patch }), [untyped], home), null);
+  }
+  for (const prefix of ["我猜", "这次临时", "听说", "不要记", "密码是123456，"]) {
+    const row = source(prefix + note, home);
+    const attempted = fact(row, binding);
+    attempted.content = attempted.evidence[0].quote = note;
+    assert.equal((await extract(attempted, row, home)).operations.length, 0);
+  }
+  clock += 366 * 86400000;
+  await index();
+  // 在同属性的前 512 个指针之外仍能按对象定位。模拟目录与正文读取分开，确保只回读命中项。
+  const crowded = { ...home, chatId: "onebot:private:stress" };
+  const candidates = [], indexer = require("../plugins/memory/unified-lookup-index.cjs");
+  storage.db.exec("SAVEPOINT many_objects");
+  try {
+    for (let i = 0; i <= 600; i++) {
+      const object = "画册第" + i + "卷", content = object + "内侧留九毫米";
+      const row = { id: "book-" + i, revision: 1, kind: "fact", content,
+        attributes: { retention: { lookup: { ...binding, object } } } };
+      indexer.sync(storage, crowded.chatId, row.id, row);
+      candidates.push({ id: row.id, revision: row.revision, kind: row.kind, preview: content });
+    }
+    const picked = await indexer.priorities(ctx, storage, crowded, indexer.focus("画册第600卷的书脊边距"),
+      new Map(candidates.map(item => [item.id, item])), [], {});
+    assert.deepEqual([...picked.keys()], ["book-600"]);
+    let reads = 0;
+    const selected = await retrieval.search({ ...ctx, api: { memory: async input => {
+      reads++;
+      assert.equal(input.id, "book-600");
+      return { item: { ...candidates[600], content: candidates[600].preview } };
+    } } }, storage, crowded, "画册第600卷的书脊边距", 1, { catalog: candidates });
+    assert.equal(selected.records[0].id, "book-600"); assert.equal(reads, 1);
+  } finally { storage.db.exec("ROLLBACK TO many_objects; RELEASE many_objects"); }
+  const before = requests.length;
+  assert.equal((await search("浮光图册锁线版的书脊边距是多少？")).id, book.id);
+  assert.equal(requests.slice(before).filter(r => r.action === "read").length, 1, "已索引的线索在读正文前完成排序");
+  assert.equal((await search("浮光图册胶装版订口留多少？")).id, glue.id);
+  assert.equal((await search("春山图册书脊边距")).id, second.id);
+  assert.equal((await search("松月釉冷却速度")).id, fired.id);
+  const ask = source("那冷却速度呢？", home);
+  const turn = { ...ctx, message: ask, hook: { requestId: ask.id, messages: [{ role: "user", senderId: "alice", content: "松月釉的烧制流程" }] } };
+  assert.equal((await runtime.beforeModel(turn)).contextItems.find(item => item.memory)?.memory.id, fired.id);
+  await runtime.afterModel(turn);
+  const newField = { ...kiln, value: "每小时降六十度", anchor: "出窑前改为", changeType: "change" };
+  const change = await persist("松月釉出窑前改为每小时降六十度", newField, "新批次烧制前设置冷却程序");
+  assert.equal(change.id, fired.id);
+  assert.equal((await search("松月釉冷却速度")).revision, change.revision);
+  await index();
+  assert.equal((await search("松月釉降温多快")).content, "松月釉出窑前改为每小时降六十度");
+  const pointer = () => storage.db.prepare("SELECT revision FROM memory_lookup WHERE chat_id=? AND id=?").get(home.chatId, fired.id);
+  assert.equal(pointer().revision, change.revision);
+  sources.get(JSON.stringify([home.chatId, read(fired.id, home).sources[0].id])).deleted = true;
+  assert.notEqual((await search("松月釉降温多快"))?.id, fired.id);
+  await index();
+  assert.equal(pointer(), undefined);
+  const direct = source("雨燕号出航前听两声短铃", home);
+  const directField = { object: "雨燕号", attribute: "开船信号", anchor: "出航前听", value: "两声短铃",
+    loss: "错过集合全队要等下一班", cues: ["起航提示"] };
+  const remember = (lookup, text = direct.content) => runtime.memory({ ...ctx, message: direct,
+    api: { ...ctx.api, sources: async () => ({ item: direct }) }, input: { action: "remember",
+      record: { content: text, attributes: { retention: { reason: "参加下一次巡游时判断集合时间", lookup } } } } });
+  const bell = await remember(directField);
+  assert.equal((await remember(directField)).id, bell.id);
+  await assert.rejects(remember({ ...directField, value: "三声短铃" }), /原话/);
+  await index();
+  assert.equal((await search("雨燕号起航提示")).id, bell.id);
+  assert(!require("../plugins/memory/unified-material-policy.cjs").localKnowledge(read(bell.id, home), bell.spaceId));
+  const embedded = require("../plugins/memory/unified-lookup-index.cjs").embedding(read(bell.id, home));
+  assert(require("../plugins/memory/retrieval.cjs").ids(embedded)[0].input.text.includes("起航提示"));
+  assert(!JSON.stringify(embedded.title).includes(directField.loss));
+  const withoutHints = repo.memory(actor(home), { action: "create", requestKey: "old-note", record: { content: "旧版样本的封蜡用松香", status: "active" } });
+  assert.equal((await search("旧版样本的封蜡")).id, withoutHints.id);
+  const bare = repo.memory(actor(home), { action: "create", requestKey: "legacy-place", record: { content: "露营灯平时收在西屋", status: "active" } });
+  for (let n = 0; n < 6; n++) repo.memory(actor(home), { action: "create", requestKey: "legacy-noise-" + n,
+    record: { content: "露营灯照明模式" + n, status: "active" } });
+  assert.equal((await search("露营灯放哪了")).id, bare.id);
+  const directHost = repo.memory({ ...actor(home), id: "user:alice" }, { action: "create", requestKey: "host-direct", record: {
+    content: "夏至剧团谢幕时用三次闪灯", tier: "long_term", status: "active", subjectRefs: ["alice"],
+    attributes: { retention: { reason: "巡演时确认下一幕时间", lookup: { object: "夏至剧团", attribute: "返场约定",
+      anchor: "谢幕时用", value: "三次闪灯", cues: ["再上台的提示"], loss: "错过提示会让舞台空场" } } } } });
+  const offline = { ...ctx, api: { ...ctx.api, embeddings: async () => ({ ready: false, id: "missing" }), vectorIndex: assert.fail } };
+  await retrieval.index(offline, storage, home);
+  assert.equal((await search("夏至剧团再上台的提示")).id, directHost.id);
+  assert(storage.db.prepare("SELECT 1 FROM memory_lookup WHERE chat_id=? AND id=?").get(home.chatId, directHost.id));
+  repo.memory(actor(home), { action: "transition", requestKey: "hide-bell", id: bell.id, expectedRevision: bell.revision, reason: "归档", patch: { status: "archived" } });
+  assert.notEqual((await search("雨燕号起航提示"))?.id, bell.id);
+  await index();
+  assert(!storage.db.prepare("SELECT 1 FROM memory_lookup WHERE chat_id=? AND id=?").get(home.chatId, bell.id));
+  console.log("跨领域按需记忆通过对象、属性、条件、证据、追问、直写、更新和撤权检查。");
+}
+
 (async () => {
   try {
     const download = source("上午下载了一个 RVC 模型，还没有接入和测试。");
@@ -181,9 +315,131 @@ const current = (who = scope) => repo.memory(actor(who), { action: "search" }).i
     assert.equal(repo.memory(actor(countScope), { action: "search", mode: "history", status: "pending", limit: 100 }).items.length, 64,
       "admission limits do not silently delete or mutate old candidates");
 
+    const home = { ...scope, chatId: "onebot:private:alice" }, ctx = { ...context(home), config: {} };
+    const runtime = require("../plugins/memory/unified-runtime.cjs");
+    const fork = require("../plugins/memory/unified-fork-organizer.cjs");
+    const { storage } = require("../plugins/memory/unified-state.cjs").current({ ...ctx, input: home });
+    const purposeLater = { basis: "stable", reason: "每年布置时找圣诞树，忘了要翻遍储藏室。" };
+    const store = source("圣诞树平时收在储藏室最上层的蓝箱子里", home);
+    const place = (object, value, anchor, changeType) => ({ object, attribute: "位置", value, anchor, changeType,
+      loss: "每次取用都要翻遍整个房间", cues: ["放哪", "在哪", "收哪", "搁哪"] });
+    function factFor(row, lookup = place("圣诞树", "储藏室最上层的蓝箱子里", "平时收在")) {
+      return proposal(row, row.content, { ...purposeLater, lookup }, { subjectId: undefined });
+    }
+    const mergedFork = fork.merge({ results: fork.branches(home, [store]).map(({ key }) =>
+      ({ key, output: JSON.stringify(key === "facts" ? { facts: [factFor(store)] } : {}) })) }, [store], []);
+    const [saved] = commit(await dream.plan(ctx, home, mergedFork, [store], []), home);
+    const initial = read(saved.id, home);
+    assert.equal(initial.tier, "long_term");
+    assert.equal(initial.status, "active");
+    assert.equal(initial.expiresAt, null);
+    assert.deepEqual(initial.subjectRefs, ["alice"]);
+    assert(!require("../plugins/memory/unified-material-policy.cjs").localKnowledge(current(home)[0], initial.spaceId));
+    const classified = (row, patch, who = home) => retention.admission({ ...factFor(row), ...patch }, [row], who);
+    for (const row of [{ ...store, forwarded: true }, { ...store, sender: { id: "bob" } }, { ...store, chatId: scope.chatId }])
+      assert.notEqual(classified(row)?.tier, "long_term");
+    assert.notEqual(classified(store, { content: "圣诞树平时放在阁楼" })?.tier, "long_term");
+    const groupSource = source(store.content);
+    assert.notEqual(classified(groupSource, {}, scope)?.tier, "long_term");
+    assert.notEqual(classified(groupSource, { subjectId: "bob" }, scope)?.tier, "long_term");
+    const groupHome = { ...scope, chatId: "onebot:group:home" };
+    for (const [person, place] of [["alice", "阁楼"], ["bob", "车库"]]) {
+      const row = source("圣诞树平时放在" + place, groupHome);
+      row.sender.id = person;
+      commit(await extract({ ...factFor(row, { ...factFor(store).retention.lookup, anchor: "平时放在", value: place }), subjectId: person }, row, groupHome), groupHome);
+    }
+    const groupHits = await runtime.recall({ ...context(groupHome), input: { chatId: groupHome.chatId, query: "我家圣诞树放哪了" } });
+    assert.deepEqual(groupHits.items.map(item => item.content), ["圣诞树平时放在阁楼"]);
+    const direct = source("帐篷平时放在阳台柜子里", home);
+    const savedDirect = repo.memory({ ...actor(home), id: "user:alice" }, { action: "create", requestKey: "direct", record: {
+      status: "active", tier: "long_term", content: direct.content, sources: [{ chatId: home.chatId, id: direct.id, version: direct.version }] } });
+    assert.equal((await extract(factFor(direct, place("帐篷", "阳台柜子里", "平时放在")), direct, home)).operations.length, 0);
+    assert(!require("../plugins/memory/unified-material-policy.cjs").localKnowledge(read(savedDirect.id, home), savedDirect.spaceId));
+    const spare = source("净水器专用滤芯型号是 CX09", home);
+    const spareFact = { subjectId: "alice", facet: "滤芯型号", value: "CX09", assertion: "self" };
+    assert.equal(classified(spare, { fact: spareFact, retention: { basis: "stable", reason: "换件时核对滤芯型号，避免买错。",
+      lookup: { object: "净水器", attribute: "滤芯型号", value: "CX09", anchor: "专用滤芯", loss: "型号不合需要重新购买" } } }).tier, "long_term");
+    assert.equal(classified(spare, { fact: spareFact, retention: purposeLater }).status, "pending");
+
+    const manual = source("投影仪电源适配器是 65W", home);
+    const [pending] = commit(await extract(proposal(manual, manual.content,
+      { basis: "stable", reason: "下次替换适配器时核对额定功率。" }), manual, home), home);
+    const proposalId = "promote-adapter";
+    require("../plugins/memory/unified-state.cjs").put(storage, "plus:maintenance:" + proposalId, {
+      ...pending, proposalId, chatId: home.chatId, status: "pending", target: "long_term", reason: "核对功率" });
+    await runtime.manage({ ...ctx, input: { action: "applyMaintenance", id: proposalId, chatId: home.chatId } });
+    clock += 366 * 86400000;
+    assert.equal(repo.memory(actor(home), { action: "read", id: pending.id }).item.expiresAt, null);
+    const noise = ["圣诞树有暖色灯带", "圣诞树高度为两米", "圣诞树是去年买的", "圣诞树有金属支架", "圣诞树可拆卸",
+      "圣诞树灯带平时放在抽屉里", "圣诞帽放在衣柜里"].map(content => repo.memory(actor(home), {
+        action: "create", requestKey: "noise-" + ++sequence, record: { status: "active", content } }));
+    const query = async (text, api = ctx.api) => runtime.recall({ ...ctx, api, input: { chatId: home.chatId, query: text } });
+    const ask = async content => {
+      const message = source(content, home);
+      const turn = { ...ctx, message, hook: { requestId: message.id, messages: [], inputMessages: [message] } };
+      const injected = (await runtime.beforeModel(turn)).contextItems.filter(item => item.memory);
+      await runtime.afterModel(turn);
+      assert(injected.length <= 4);
+      return injected.map(item => item.memory);
+    };
+    for (const text of ["圣诞树放哪了？", "我的圣诞树收在哪里", "圣诞树的位置", "圣诞树放在什么地方？", "那棵圣诞树在哪个箱子里？", "还记得圣诞树搁哪儿了吗"])
+      assert.equal((await ask(text))[0]?.id, saved.id, text);
+    assert.equal((await ask("圣诞树有多高？"))[0].id, noise[1].id);
+    assert.equal((await query("圣诞帽在哪？")).items[0].id, noise.at(-1).id);
+    storage.db.prepare("INSERT INTO embedding_receipts(chat_id,collection,id,revision,version,chunk_ids) VALUES(?,?,?,?,?,?)")
+      .run(home.chatId, "unified-memory", noise[0].id, 1, "v", '["lamp"]');
+    const hybrid = await query("圣诞树在哪？", { ...ctx.api, embeddings: async () => ({ ready: true, version: "v", id: "model" }),
+      vectorIndex: async () => ({ matches: [{ id: "lamp", score: 1 }] }) });
+    assert.equal(hybrid.retrieval, "hybrid"); assert.equal(hybrid.items[0].id, saved.id);
+
+    const revise = (row, content) => dream.plan(ctx, home, { facts: [], topics: [], revisions: [{
+      supersedes: { id: initial.id, revision: initial.revision }, changeType: "change", validFrom: new Date(clock).toISOString(),
+      content, lookup: { value: content.endsWith("客厅") ? "客厅" : "车库", anchor: "以后都改放" }, evidence: [{ id: row.id, quote: row.content }] }] }, [row], [initial]);
+    for (const text of ["圣诞树今天搬到客厅", "圣诞树暂时放这里", "我猜圣诞树平时收在客厅", "圣诞树可能以后都改放客厅了"]) {
+      const row = source(text, home);
+      assert.equal((await extract(factFor(row), row, home)).operations.length, 0);
+      assert.equal((await revise(row, "圣诞树平时放在客厅")).operations.length, 0);
+    }
+    assert.equal((await revise(source("帐篷以后都改放车库了", home), "圣诞树平时放在车库")).operations.length, 0);
+    const move = source("以后都改放车库了", home);
+    assert.equal((await revise({ ...move, sender: { id: "bob" } }, "圣诞树平时放在车库")).operations.length, 0);
+    const [changed] = commit(await revise(move, "圣诞树平时放在车库"), home);
+    assert.equal(changed.id, saved.id);
+    const latest = await query("圣诞树放哪了");
+    assert.match(latest.items[0].content, /车库/); assert(!JSON.stringify(latest).includes("蓝箱子"));
+    clock++;
+    const nextMove = source("圣诞树以后都改放阁楼了", home);
+    const [next] = commit(await extract(factFor(nextMove, place("圣诞树", "阁楼", "以后都改放", "change")), nextMove, home), home);
+    assert.equal(next.id, saved.id); assert.equal(next.revision, 3);
+    assert.match((await query("圣诞树放哪了")).items[0].content, /阁楼/);
+    let published;
+    await require("../plugins/memory/unified-startup-memory.cjs").run({ ...ctx, api: { ...ctx.api,
+      getCapabilities: async () => ({ features: { automaticMemoryIndex: true }, conversationBinding: { privateOwner: true } }),
+      sources: async ({ id }) => ({ item: sources.get(JSON.stringify([home.chatId, id])) }),
+      memory: async input => input.action === "publishAutomatic" ? (published = input.items) : ctx.api.memory(input),
+    } }, storage, home);
+    assert.deepEqual(published, []);
+    const compatibility = (message, content) => runtime.memory({ ...ctx, message, api: { ...ctx.api, sources: async () => ({ item: message }) },
+      input: { action: "revise", id: saved.id, content, changeType: "change", record: { attributes: { retention: { lookup: { anchor: "以后都改放", value: "地窖" } } } } } });
+    await assert.rejects(compatibility(source("临时放这里", home), "圣诞树放在客厅"), /原话/);
+    clock++;
+    const corrected = source("圣诞树以后都改放地窖了", home);
+    assert.equal((await compatibility(corrected, "圣诞树放在地窖")).revision, 4);
+    assert.equal((await ask("圣诞树放哪了"))[0].revision, 4);
+    corrected.deleted = true;
+    assert(!(await ask("圣诞树放哪了")).some(item => item.id === saved.id));
+    const archived = repo.memory(actor(home), { action: "transition", requestKey: "archive-place", id: savedDirect.id,
+      expectedRevision: savedDirect.revision, reason: "归档", patch: { status: "archived" } });
+    assert(!(await ask("帐篷放哪了")).some(item => item.id === archived.id));
+    repo.memory({ ...actor(home), permissions: ["memory:read", "memory:write", "memory:forget", "memory:manage"], explicitForget: true },
+      { action: "forget", id: archived.id, expectedRevision: archived.revision, reason: "永久遗忘", requestKey: "forget-place" });
+    const replay = await extract(factFor(direct, place("帐篷", "阳台柜子里", "平时放在")), direct, home);
+    assert.throws(() => commit(replay, home), { code: "MEMORY_FORGOTTEN_SOURCE" });
     clock += 30 * 86400000;
     assert(current().some(item => item.id === protectedBoundary.id), "a rarely needed personal boundary stays valid without repeated recalls");
     assert(current().some(item => item.id === protectedRequest.id), "an explicit remember request is not silently expired like a candidate");
+    await checkDetails();
+    console.log("低频事实通过一年后召回、属性排序、群聊隔离、晋升、修订和遗忘检查。");
     console.log("Memory retention behavior: one-off progress rejected, generous classifications staged, paraphrased evidence merged, explicit/boundary/profile facts preserved, scoped count/text budgets, chat isolation and cancellation passed.");
   } finally {
     close(); db.close();

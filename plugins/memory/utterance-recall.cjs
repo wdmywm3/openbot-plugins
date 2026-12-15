@@ -37,7 +37,9 @@ async function recall(ctx, storage, scope, topics) {
       `<qq_conversation_delta trust="untrusted">\n${preceding.map(item => JSON.stringify({ id: item.id, role: "user", content: item.content, senderId: item.sender?.id, createdAt: item.createdAt })).join("\n")}\n</qq_conversation_delta>` }] : [])];
     const context = contextualRecallInput(plain, history, { recallContext: { ...input.recallContext, senderId: message?.sender?.id || ctx.principal.senderId } }, topics);
     const query = context.retrievalContext.contextualQuery || plain;
-    const queries = [...(!input.skipAutomaticRecall && !context.skipAutomaticRecall && query ? [{ query, options: context.retrievalContext }] : []),
+    const standalone = context.mode === "followup" && context.skipAutomaticRecall
+      && plain.replace(/^(?:那|这个|它|还记得)/u, "").replace(/[呢吗了啊，。！？?\s]/gu, "").length >= 4;
+    const queries = [...(!input.skipAutomaticRecall && (!context.skipAutomaticRecall || standalone) && query ? [{ query, options: context.retrievalContext }] : []),
       ...images.map((_, index) => ({ query: "相关图片", index, options: { ...context.retrievalContext, queryImage: { messageId: message.id, index }, imageOnly: true } }))];
     batches.push(queries.map(task => ({ ...task, message, priority })));
   }
@@ -46,13 +48,14 @@ async function recall(ctx, storage, scope, topics) {
   if (!catalog.length || Date.now() >= deadline) return { contextItems: [], memories: [] };
   const tasks = [];
   for (let at = 0; at < Math.max(0, ...batches.map(batch => batch.length)); at++) for (const batch of batches) if (batch[at]) tasks.push(batch[at]);
+  const lookupBudget = { left: 8 };
   let next = 0;
   await Promise.all([0, 1].map(async () => {
     for (;;) {
       const task = tasks[next++], timeoutMs = Math.floor(deadline - Date.now());
       if (!task || timeoutMs < 50) return;
       ctx.signal.throwIfAborted();
-      const result = await retrieval.search(ctx, storage, scope, task.query, 4, { ...task.options, catalog, timeoutMs });
+      const result = await retrieval.search(ctx, storage, scope, task.query, 4, { ...task.options, catalog, timeoutMs, deadline, lookupBudget });
       ctx.signal.throwIfAborted();
       task.entries = result.records.map(item => ({ key: `memory:${item.id}:${item.read.offset || 0}`, memory: { id: item.id, revision: item.revision,
         offset: item.read.offset || 0, limit: item.read.limit || 768 } }));

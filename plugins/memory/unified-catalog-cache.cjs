@@ -1,6 +1,6 @@
 "use strict";
 const { catalog } = require("./unified-state.cjs");
-const entries = new Map(), pending = new Map();
+const entries = new Map(), pending = new Map(), heads = new WeakMap();
 const MAX_SCOPES = 32, MAX_BYTES = 8 * 1024 * 1024, TTL = 30000;
 let bytes = 0;
 function remove(key) { const old = entries.get(key); if (old) bytes -= old.bytes; entries.delete(key); }
@@ -44,6 +44,7 @@ async function candidates(ctx, storage, scope) {
   }
   const task = (async () => {
     const items = await catalog(ctx, scope); ctx.signal.throwIfAborted();
+    heads.set(items, { upper: head.upper, accessRevision: head.accessRevision || 0 });
     const size = Buffer.byteLength(JSON.stringify(items));
     if (pending.get(key) === entry && size <= MAX_BYTES && Number.isSafeInteger(head.upper)) {
       while (entries.size >= MAX_SCOPES || bytes + size > MAX_BYTES) remove(entries.keys().next().value);
@@ -55,4 +56,4 @@ async function candidates(ctx, storage, scope) {
   pending.set(key, entry);
   try { return await task; } finally { if (pending.get(key) === entry) pending.delete(key); }
 }
-module.exports = { candidates, TTL, MAX_BYTES, MAX_SCOPES };
+module.exports = { candidates, head: items => heads.get(items), TTL, MAX_BYTES, MAX_SCOPES };

@@ -34,7 +34,7 @@ function instructions(ctx, storage, scope) {
   return `持续整理当前聊天的事实、偏好、事项、用户画像和 Bot 经历。每次追加是一批新的聊天资料；此前历史只作上下文，不重做已提交操作。\n${built.system}\n` +
     `本任务使用 ${TOOL} 工具，action=start 时提供稳定 requestKey 和 input。input.ticket 取本次追加资料中的 ticket。\n` +
     `operation=search 按主题和成员查已存记忆；operation=read 按返回 id 读正文与版本；operation=material 按本批 s编号和 offset 补读原消息。附件原件不再保留时，停止查找这一份附件，继续处理可读文字和其他资料。不要为无价值闲聊发起检索。修订前逐条读取对应记录；提交时插件还会逐项核对当前聊天已有记录。\n` +
-    `用 operation=commit，result 包含 facts/memes/topics/records/updates/revisions/invalidations/style 提交本批提案（无需先输出整段 JSON）。每条facts必须有retention:{basis,reason}，稳定画像还可含profileSection。所有 evidence.id 使用本批 s编号，quote 必须逐字匹配对应原文。修订的 id/revision 必须来自本批 search/read。没有值得记住的内容也要 commit 空数组以推进进度。\n` +
+    `用 operation=commit，result 包含 facts/memes/topics/records/updates/revisions/invalidations/style 提交本批提案（无需先输出整段 JSON）。每条 facts 按上述规则填写 retention。所有 evidence.id 使用本批 s编号，quote 必须逐字匹配对应原文。修订的 id/revision 必须来自本批 search/read。没有值得记住的内容也要 commit 空数组以推进进度。\n` +
     `工具返回 running 时按 jobId 查询 status，收到 completed/result 才判断提交成功。只有 commit 回执确认后才调用 task_result，summary 简述本批结果；不要发聊天回复，不调用其他业务工具。读取下一批由插件追加，你只处理当前 ticket。`;
 }
 function session(ctx, storage, scope) {

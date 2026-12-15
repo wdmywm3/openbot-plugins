@@ -1,5 +1,6 @@
 "use strict";
 
+const demand = require("./unified-on-demand.cjs");
 const VERSION = 1;
 const LIMITS = Object.freeze({ candidateCount: 64, candidateCharacters: 24000, workingCount: 128,
   workingCharacters: 64000, candidateTtlMs: 14 * 86400000 });
@@ -43,11 +44,15 @@ function admission(item, materials, scope, now = Date.now()) {
   if (value.basis === "boundary" && !self) return null;
   const dietaryHabit = item.fact?.assertion === "self" && require("./lib/features/channels/channel-member-memory-statement.cjs").facetFor(item.fact, item.content) === "饮食习惯";
   const stableProfile = profile && (item.kind === "preference" || dietaryHabit || ["identity", "communication", "boundaries"].includes(item.profileSection));
-  const immediate = value.basis === "explicit" || value.basis === "boundary" || value.basis === "stable" && stableProfile;
+  const lookup = self && ["stable", "explicit"].includes(value.basis) && demand.detail(item, evidence, subjectId, scope, reason);
+  if (value.lookup != null && (!lookup || !usefulReason(lookup.loss))) return null;
+  if (item.kind === "fact" && !item.profileSection && !item.category && value.basis === "stable"
+    && evidence.some(row => demand.sensitive.test(row.content) || demand.uncertain.test(row.content))) return null;
+  const immediate = !!lookup || value.basis === "explicit" || value.basis === "boundary" || value.basis === "stable" && stableProfile;
   const observedAt = Math.max(...evidence.map(source => Number(source.createdAt) || 0));
   return { status: immediate ? "active" : "pending", tier: immediate ? "long_term" : "working",
     expiresAt: immediate ? null : (observedAt > 0 ? observedAt : now) + LIMITS.candidateTtlMs,
-    attributes: { retention: { version: VERSION, basis: value.basis, reason, protected: immediate, observedAt } } };
+    attributes: { retention: { version: VERSION, basis: value.basis, reason, protected: immediate, observedAt, ...(lookup ? { lookup } : {}) } } };
 }
 
 async function candidateBudget(ctx, scope, operations, before) {

@@ -4,6 +4,7 @@ const { validateExtraction, nextRun } = require("./lib/features/channels/channel
 const { isPrivateDreamScope } = require("./lib/features/channels/channel-dream-settings.cjs");
 const running = new Map();
 const materialPolicy = require("./unified-material-policy.cjs");
+const demand = require("./unified-on-demand.cjs");
 const retention = require("./unified-retention.cjs");
 const experience = require("./unified-experience.cjs");
 const { candidates, identity } = require("./unified-candidates.cjs");
@@ -102,7 +103,7 @@ async function plan(ctx, scope, parsed, materials, existing, { allowExperience =
     if ((item.kind === "preference" || item.profileSection || item.subjectId || item.fact?.subjectId) &&
       sources.every(ref => policy.mediaOnly(ref.quote))) continue;
     const subjectId = item.category === memePolicy.CATEGORY ? ""
-      : item.subjectId || item.fact?.subjectId || (item.kind === "preference" ? scope.chatId.split(":private:")[1] : "");
+      : item.subjectId || item.fact?.subjectId || (item.kind === "preference" || admitted.attributes.retention.lookup ? scope.chatId.split(":private:")[1] : "");
     if (item.fact && subjectId && item.fact.subjectId !== subjectId) throw Error("事实对象与画像对象不一致");
     if (item.kind === "preference" && (!subjectId || sources.some(ref => String(materials.find(source => source.id === ref.id)?.sender?.id || "") !== subjectId))) continue;
     if (item.kind === "preference" && privateChat && subjectId !== scope.chatId.split(":private:")[1]) continue;
@@ -116,7 +117,7 @@ async function plan(ctx, scope, parsed, materials, existing, { allowExperience =
     const fact = gender ? require("./lib/features/channels/channel-memory-write.cjs").factProjection({ ...item.fact, value: gender.value }, content) : item.fact;
     const record = profileProposal({ content, kind: gender ? "fact" : item.kind, tier: admitted.tier, status: admitted.status, expiresAt: admitted.expiresAt,
       category: item.category || (profile.profile || item.kind === "preference" ? "profile" : ""),
-      subjectRefs: subjectId ? [subjectId] : [], conditions: item.fact?.conditions || [], sources,
+      subjectRefs: subjectId ? [subjectId] : [], conditions: admitted.attributes.retention.lookup?.conditions || item.fact?.conditions || [], sources,
       validFrom: item.validFrom || null, validTo: item.validTo || null, attributes: { ...admitted.attributes, ...(fact ? { fact } : {}), ...profile } }, materials);
     if (record) factRecords.push({ record, gender });
   }
@@ -128,7 +129,16 @@ async function plan(ctx, scope, parsed, materials, existing, { allowExperience =
     && !result.invalidations.some(row => row.id === edit.supersedes.id)) reserved.delete(edit.supersedes.id);
   const add = candidates(full, operations, before, reserved);
   const addField = record => genderPolicy.addField(record, full, operations, before, reserved, `plugin:${ctx.plugin?.id || "memory"}`);
-  for (const { record, gender } of factRecords) (gender ? addField : add)(record);
+  const details = new Map();
+  for (const { record, gender } of factRecords) {
+    const key = demand.lookup(record) && demand.key(record);
+    if (!key) (gender ? addField : add)(record);
+    else {
+      const prior = details.get(key);
+      if (!prior || record.attributes.retention.observedAt > prior.attributes.retention.observedAt) details.set(key, record);
+    }
+  }
+  for (const record of details.values()) demand.addDetail(record, full, reserved, add, operations, before, `plugin:${ctx.plugin?.id || "memory"}`);
   for (const item of result.revisions) {
     const old = known.get(item.supersedes.id);
     if (!old || old.revision !== item.supersedes.revision) throw Error("修订目标版本不在本次读取范围");
@@ -138,6 +148,8 @@ async function plan(ctx, scope, parsed, materials, existing, { allowExperience =
     if (["fact", "preference"].includes(old.kind) && sources.length && !materialPolicy.factsAllowed(sources, materials)) continue;
     const subjectId = old.subjectRefs?.[0] || old.attributes?.fact?.subjectId || (privateChat ? scope.chatId.split(":private:")[1] : "");
     if (old.kind === "preference" && (!selfEvidence(sources, subjectId) || item.fact && item.fact.subjectId !== subjectId)) continue;
+    const policyUpdate = demand.revision(old, sources, materials, scope, item);
+    if (!policyUpdate) continue;
     const profileSection = item.profileSection || old.attributes?.profile?.section;
     if (profileSection && item.reviewStatus === "pending") continue;
     const profile = require("./unified-profile-policy.cjs").profileAttributes({ ...item, kind: old.kind, subjectId, profileSection }, sources, materials);
@@ -146,13 +158,14 @@ async function plan(ctx, scope, parsed, materials, existing, { allowExperience =
       operations.push({ action: "create", record: { content: item.content, kind: old.kind, status: "pending", tier: old.tier,
         sources, attributes: { suggestedRevisionOf: { id: old.id, revision: old.revision }, changeType: item.changeType } } }); before.push(null); continue;
     }
-    const attributes = { ...old.attributes, ...profile };
+    const attributes = { ...old.attributes, ...profile, ...policyUpdate };
     if (item.fact) attributes.fact = item.fact; else delete attributes.fact;
     const revised = profileProposal({ ...old, category: profileSection || old.kind === "preference" ? "profile" : old.category,
       content: item.content, sources, attributes, conditions: item.fact?.conditions || old.conditions }, materials);
     if (!revised) continue;
     operations.push({ action: "revise", id: old.id, expectedRevision: old.revision, changeType: item.changeType,
-      patch: { content: revised.content, ...(revised.kind !== old.kind ? { kind: revised.kind } : {}), sources, validFrom: item.validFrom || null, validTo: item.validTo || null,
+      patch: { content: revised.content, ...(revised.kind !== old.kind ? { kind: revised.kind } : {}), sources,
+        validFrom: item.validFrom || (item.changeType === "correction" ? old.validFrom : null) || null, validTo: item.validTo || old.validTo || null,
         attributes: revised.attributes, ...(profileSection || old.kind === "preference" ? { category: "profile" } : {}),
         ...(item.fact ? { conditions: revised.conditions || [] } : {}) } }); before.push({ id: old.id, revision: old.revision });
   }
@@ -161,6 +174,7 @@ async function plan(ctx, scope, parsed, materials, existing, { allowExperience =
     const sources = proof(item.evidence, materials);
     if (["fact", "preference"].includes(old.kind) && !materialPolicy.factsAllowed(sources, materials)) continue;
     if ((old.kind === "preference" || old.attributes?.profile) && !selfEvidence(sources, old.subjectRefs?.[0] || old.attributes?.fact?.subjectId)) continue;
+    if (!demand.revision(old, sources, materials, scope)) continue;
     operations.push({ action: "transition", id: old.id, expectedRevision: old.revision, reason: "原始资料明确纠正", patch: { status: "invalidated" } }); before.push({ id: old.id, revision: old.revision });
   }
   const activeExperiences = new Set(full.filter(record => record.kind === "experience" && record.status === "active").map(identity));
@@ -256,6 +270,10 @@ async function commit(ctx, storage, scope, job, { onReceipt, fork = false } = {}
   for (let i = 0; i < result.items.length; i++) {
     const item = result.items[i];
     if (!item) continue;
+    const operation = prepared.operations[i];
+    const written = operation.record || operation.patch;
+    if (written?.attributes?.retention?.lookup && written.content && !result.replayed)
+      require("./unified-lookup-index.cjs").sync(storage, scope.chatId, item.id, { kind: "fact", ...written, ...item });
     if (!audit.some(old => old.id === item.id && old.afterRevision === item.revision)) audit.push({ id: item.id, afterRevision: item.revision,
       beforeRevision: prepared.before[i]?.revision || null });
   }

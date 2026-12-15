@@ -17,6 +17,8 @@ function factIdentity(record) {
     conditions: sorted((fact.conditions || []).map(normalized)), assertion: fact.assertion || "reported" };
 }
 function identity(record) {
+  const lookup = require("./unified-on-demand.cjs").key(record);
+  if (lookup) return JSON.stringify([lookup, record.attributes.retention.lookup.value, record.validFrom ?? null, record.validTo ?? null]);
   const fact = factIdentity(record);
   const personalFact = fact?.assertion === "self" && record.subjectRefs?.length === 1 && record.subjectRefs[0] === fact.subjectId
     && ["fact", "preference"].includes(record.kind) && (!record.category || record.category === "profile");
@@ -64,7 +66,7 @@ function candidates(existing, operations, before, reserved = new Set()) {
         ...(retention ? { retention } : {}), ...(record.attributes?.profile ? { profile: record.attributes.profile } : {}) };
       if (record.status === "active" && (!old || old.status === "pending" || record.tier === "long_term" && old.tier !== "long_term")) {
         pending.status = "active"; pending.tier = old?.tier === "long_term" ? "long_term" : record.tier;
-        pending.expiresAt = record.expiresAt ?? null;
+        pending.expiresAt = old?.status === "active" ? old.expiresAt ?? null : record.expiresAt ?? null;
       } else if (record.status === "pending" && pending.status !== "active" && (!old || old.status === "pending") && record.attributes?.retention?.version === 1) {
         pending.expiresAt = Math.max(old?.expiresAt || 0, pending.expiresAt || 0, record.expiresAt || 0) || null;
       }
@@ -81,7 +83,7 @@ function candidates(existing, operations, before, reserved = new Set()) {
       if (!categoryChanged && !profileChanged && !retentionChanged && !promote && !renew && JSON.stringify(stable(sources)) === JSON.stringify(stable(old.sources || []))) return;
       const patch = { sources, ...(categoryChanged ? { category: record.category } : {}),
         ...(profileChanged || retentionChanged ? { attributes: { ...old.attributes, ...(retention ? { retention } : {}), ...(profileChanged ? { profile: record.attributes.profile } : {}) } } : {}),
-        ...(promote ? { status: "active", tier: old.tier === "long_term" ? "long_term" : record.tier, expiresAt: record.expiresAt ?? null } : renew ? { expiresAt: record.expiresAt } : {}) }; proposed.set(key, patch);
+        ...(promote ? { status: "active", tier: old.tier === "long_term" ? "long_term" : record.tier, expiresAt: old.status === "active" ? old.expiresAt ?? null : record.expiresAt ?? null } : renew ? { expiresAt: record.expiresAt } : {}) }; proposed.set(key, patch);
       operations.push({ action: "revise", id: old.id, expectedRevision: old.revision, changeType: "edit", patch }); before.push({ id: old.id, revision: old.revision });
     } else { proposed.set(key, record); operations.push({ action: "create", record }); before.push(null); }
   };

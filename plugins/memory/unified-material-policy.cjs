@@ -19,7 +19,7 @@ function factsAllowed(refs, materials) {
 function localKnowledge(item, home) {
   return item && item.spaceId === home && item.status === "active" && item.currentAvailable !== false
     && ["fact","experience"].includes(item.kind) && !item.subjectRefs?.length && !item.activityId
-    && !item.profileInfo && !/profile|preference|relationship|identity|boundary/i.test(item.category || "")
+    && !require("./unified-on-demand.cjs").privateDetail(item) && !item.profileInfo && !/profile|preference|relationship|identity|boundary/i.test(item.category || "")
     && !/personal|boundary|profile/i.test(item.subtype || "");
 }
 // A public explanation isn't another event or a new statement by the speaker.

@@ -12,6 +12,9 @@ function open(root) {
       search_text TEXT DEFAULT '',searchable INTEGER DEFAULT 1,sender_id TEXT DEFAULT '',created_at INTEGER DEFAULT 0,PRIMARY KEY(channel_id,chat_id,event_id));
     CREATE TABLE IF NOT EXISTS source_cursors(chat_id TEXT PRIMARY KEY,cursor INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS source_buffers(chat_id TEXT,source_id TEXT,seq INTEGER,value_json TEXT,PRIMARY KEY(chat_id,source_id));
+    CREATE TABLE IF NOT EXISTS memory_lookup(chat_id TEXT,id TEXT,revision INTEGER,object_key TEXT,hint TEXT,PRIMARY KEY(chat_id,id,hint));
+    CREATE INDEX IF NOT EXISTS memory_lookup_object ON memory_lookup(chat_id,object_key);
+    CREATE INDEX IF NOT EXISTS memory_lookup_hint ON memory_lookup(chat_id,hint);
     CREATE TABLE IF NOT EXISTS embedding_receipts(chat_id TEXT,collection TEXT,id TEXT,revision INTEGER,version TEXT,PRIMARY KEY(chat_id,collection,id));
     CREATE TABLE IF NOT EXISTS source_image_failures(chat_id TEXT NOT NULL,source_id TEXT NOT NULL,image_index INTEGER NOT NULL,
       source_version TEXT NOT NULL,model_version TEXT NOT NULL,code TEXT NOT NULL,marked INTEGER NOT NULL,

@@ -45,7 +45,7 @@ function branches(scope, materials, topicTitles = [], operationReceipts = false,
   const edit = `只在上方已经显示本聊天的记忆编号和版本，且本批原话明确纠正旧事实或改变事项时提交变更。${REVISION_PROMPT}`;
   const instructions = [
     ["facts", `${humanSources}
-提取稳定事实、明确达成的约定和决定。本人稳定习惯、饮食偏好等个人属性由画像分支保存，同一原话只需一条记忆。最多 16 条 facts，每条使用 kind:"fact"、content、evidence、retention:{basis:"explicit|boundary|stable|ongoing",reason:"以后在什么情形下用得上"}。${FACT_PROMPT}
+提取稳定事实、明确达成的约定和决定。本人稳定习惯、饮食偏好等个人属性由画像分支保存，同一原话只需一条记忆。最多 16 条 facts，每条使用 kind:"fact"、content、evidence、retention:{basis:"explicit|boundary|stable|ongoing",reason:"以后在什么情形下用得上"}。${require("./unified-on-demand.cjs").PROMPT}${FACT_PROMPT}
 可给至多 12 条 topics 供后续查找原文，格式 {title,keywords,sourceIds,status:"open|closed"}。只给确有后续用途的讨论建立索引。
 已有主题标题供匹配：${JSON.stringify(topicTitles)}。同一主题用已有标题并链接本批新原文。只引用本批明确支持的进展。
 ${operationReceipts ? '如果本批有真人明确交办给机器人的状态变更，而结果仍需核实，可给出 verificationRequests，最多 4 项，每项 {evidence:[{id:"本批原交办消息编号",quote:"原交办的逐字摘录"}]}。例如要求机器人以后在本群不再回复某成员、取消一条提醒。个人偏好、建议、玩笑、引用、已撤回的请求、已经有明确成功回执的动作和普通咨询不填。' : ""}

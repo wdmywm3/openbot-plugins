@@ -25,7 +25,7 @@ function build(ctx, storage, scope) {
   return { context, system: [DREAM_PROMPT, FACT_PROMPT, REVISION_PROMPT, context.chatType === "group" ? GROUP : PRIVATE,
     ...(context.relationship === "owner" ? [OWNER] : []), MATTERS, EXPERIENCE,
     require("./unified-memes.cjs").PROMPT,
-    require("./unified-profile-policy.cjs").STANDARD,
+    require("./unified-profile-policy.cjs").STANDARD, require("./unified-on-demand.cjs").PROMPT,
     require("./unified-profile-gender.cjs").GENDER_PROMPT].join("\n\n") };
 }
 module.exports = { build };

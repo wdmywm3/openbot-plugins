@@ -14,7 +14,7 @@ const conditionKey = value => compact(value).replace(/(?:的时候|情况下|的
 
 function explicitRecallConstraints(query, identity = {}, now = Date.now()) {
   const subjectIds = [];
-  if (/(?:^|[\s，。？！,?!])我(?:的|现在|之前|以前|当时|呢|还|会|要|想|喜欢|不)|我的/u.test(query) && identity.senderId) subjectIds.push(String(identity.senderId));
+  if (/(?:^|[\s，。？！,?!])我(?:的|家|现在|之前|以前|当时|呢|还|会|要|想|喜欢|不)|我的/u.test(query) && identity.senderId) subjectIds.push(String(identity.senderId));
   const names = new Map();
   for (const member of identity.members || []) for (const name of [member.id, ...(member.names || [])].filter(value => String(value || "").length > 1)) {
     if (!names.has(name)) names.set(name, new Set());

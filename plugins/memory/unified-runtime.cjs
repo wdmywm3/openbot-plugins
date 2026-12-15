@@ -18,8 +18,9 @@ const forkOrganizer = require("./unified-fork-organizer.cjs");
 const forkRetries = require("./unified-fork-retries.cjs");
 const { runSummary } = require("./unified-run-counts.cjs");
 const memberProof = require("./lib/features/channels/channel-member-memory-proof.cjs");
+const demand = require("./unified-on-demand.cjs");
 const dedup = require("./unified-candidates.cjs");
-const INSTRUCTIONS = `按含义查记忆或跨会话主题用 recall，按编号读全文和写入用 memory。日常称呼和别名用成员资料工具维护。`;
+const INSTRUCTIONS = `用 recall 按对象和属性查记忆或主题，没找到所问细节时换个说法补查一次。用 memory 读写，本人明确说出持续适用、将来用得到且遗失代价高的事实时按记忆技能长期保存，临时变动不改常态。日常称呼和别名用成员资料工具维护。`;
 const pageOffset = value => Math.max(0, Math.floor(Number(value) || 0));
 function bytePage(rows, offset, limit, maximum, more = false) {
   const items = []; let bytes = 2;
@@ -408,8 +409,13 @@ async function manage(ctx) {
     const key = `plus:maintenance:${input.id}`, proposal = get(storage, key);
     if (!proposal || proposal.chatId !== scope.chatId || proposal.status !== "pending") throw Error("这条建议已处理，请刷新");
     if (input.action === "applyMaintenance") {
-      const receipt = await ctx.api.memory({ action: "transition", chatId: scope.chatId, id: proposal.id, expectedRevision: proposal.revision,
-        requestKey: `maintenance:${proposal.proposalId}`, reason: proposal.reason, patch: proposal.target === "long_term" ? { tier: "long_term" } : { status: "archived" } });
+      const record = await readMemory(ctx, scope, proposal.id, { historical: true, complete: false });
+      if (!record || record.revision !== proposal.revision || !["active", "pending"].includes(record.status)) throw Error("记忆已变化，请刷新");
+      const receipt = await ctx.api.memory({ chatId: scope.chatId, id: proposal.id, expectedRevision: proposal.revision,
+        requestKey: `maintenance:${proposal.proposalId}`, ...(proposal.target === "long_term"
+          ? { action: "revise", changeType: "edit", patch: { tier: "long_term", status: "active",
+            ...(record.status === "pending" && record.attributes?.retention?.protected === false ? { expiresAt: null } : {}) } }
+          : { action: "transition", reason: proposal.reason, patch: { status: "archived" } }) });
       if (!receipt.ok) throw Error("记忆已不可修改");
     }
     put(storage, key, { ...proposal, status: input.action === "applyMaintenance" ? "applied" : "dismissed" }); return { saved: true };
@@ -470,7 +476,8 @@ async function memory(ctx) {
     }
     if (!String(input.query || "").trim() && !input.imageMessageId) return ctx.api.memory({ action: "search", chatId: scope.chatId, query: "", limit: input.limit || 20 });
     const result = await retrieval.search(ctx, storage, scope, input.query || "相关图片", Math.max(1, Math.min(20, Number(input.limit) || 8)),
-      input.imageMessageId ? { queryImage: { messageId: input.imageMessageId, index: input.imageIndex || 0 }, imageOnly: !String(input.query || "").trim() } : {});
+      { ...require("./lib/features/channels/channel-recall-input.cjs").explicitRecallConstraints(String(input.query || ""), ctx.principal),
+        ...(input.imageMessageId ? { queryImage: { messageId: input.imageMessageId, index: input.imageIndex || 0 }, imageOnly: !String(input.query || "").trim() } : {}) });
     const attachments = [];
     if (ctx.api.assets && storage.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='embedding_media'").get()) {
       for (const record of result.records) {
@@ -498,6 +505,20 @@ async function memory(ctx) {
   fields.attributes = { ...fields.attributes, ...(input.fact ? { fact: input.fact } : {}),
     ...(input.profileSection ? { profile: { ...fields.attributes?.profile, section: input.profileSection } } : {}) };
   if (editing && previous && fields.content !== previous.content && !input.fact && !(input.patch || input.record)?.attributes?.fact) delete fields.attributes.fact;
+  if (editing && demand.privateDetail(previous)) {
+    const sourceId = input.sourceMessageId || ctx.message?.id;
+    const row = sourceId && (await ctx.api.sources({ action: "read", chatId: scope.chatId, id: sourceId })).item;
+    const sources = row && [{ chatId: scope.chatId, id: sourceId, version: row.version, quote: input.sourceQuote || row.content }];
+    const policy = row && row.id === sourceId && require("./unified-material-policy.cjs").human(row) && row.sender?.id === ctx.principal.senderId
+      && demand.revision(previous, sources, [row], scope, { content: fields.content, changeType: input.changeType,
+        lookup: (input.record || input.patch)?.attributes?.retention?.lookup });
+    if (!policy) throw Error("请引用本人明确更正或改变这条记忆的原话");
+    const attributes = { ...previous.attributes, ...policy };
+    delete attributes.fact;
+    return ctx.api.memory({ action: "revise", chatId: scope.chatId, id, expectedRevision: input.expectedRevision ?? previous.revision,
+      changeType: input.changeType || "correction", requestKey, patch: { content: fields.content, sources, attributes,
+        ...(input.changeType === "change" ? { validFrom: input.record?.validFrom ?? row.createdAt } : {}) } });
+  }
   if ((input.action === "remember" || editing) && memberProof.personal(fields)) {
     const sourceId = input.sourceMessageId || ctx.message?.id, provided = (input.record || input.patch)?.sources;
     const refs = provided?.length ? provided : sourceId ? [{ chatId: scope.chatId, id: sourceId }] : [];
@@ -529,6 +550,28 @@ async function memory(ctx) {
     const reference = sourceId && (await ctx.api.sources({ action: "read", chatId: scope.chatId, id: sourceId })).item;
     if (sourceId && (!reference || reference.deleted || reference.routeBlocked)) throw Error("原始消息已不可用，未写入记忆");
     const fact = fields.attributes.fact ? require("./lib/features/channels/channel-memory-write.cjs").factProjection(fields.attributes.fact, fields.content) : null;
+    if (fields.attributes.retention?.lookup) {
+      const subjectId = ctx.principal.senderId, quote = input.sourceQuote || fields.content;
+      if (!reference || reference.id !== sourceId || !subjectId || fields.subjectRefs && (fields.subjectRefs.length !== 1 || fields.subjectRefs[0] !== subjectId))
+        throw Error("请引用当前发言人本人的原话");
+      const proposal = { content: fields.content, kind: fields.kind || "fact", category: fields.category, subjectId, fact,
+        evidence: [{ id: sourceId, quote }], retention: { ...fields.attributes.retention, basis: "explicit", lookup: { ...fields.attributes.retention.lookup,
+          conditions: fields.conditions ?? fields.attributes.retention.lookup.conditions } } };
+      const policy = require("./unified-retention.cjs").admission(proposal, [reference], scope);
+      if (!policy) throw Error("原话不足以确认这条长期记忆");
+      const record = { ...fields, ...policy, kind: "fact", subjectRefs: [subjectId], expiresAt: fields.expiresAt ?? null,
+        conditions: policy.attributes.retention.lookup.conditions, attributes: { ...fields.attributes, ...policy.attributes, ...(fact ? { fact } : {}) },
+        sources: [{ chatId: scope.chatId, id: sourceId, version: reference.version, quote }] };
+      const hits = await require("./unified-existing.cjs").resolveExisting(ctx, scope, [], [record]);
+      const matched = hits.filter(old => demand.key(old) === demand.key(record) || demand.sameSource(old, record));
+      if (matched.length) {
+        const [old] = matched;
+        if (matched.length !== 1 || old.currentAvailable === false || old.status !== "active" || dedup.identity(old) !== dedup.identity(record))
+          throw Error("已有相关记忆，请先核对原条目和版本");
+        return { ok: true, id: old.id, revision: old.revision, spaceId: old.spaceId };
+      }
+      return ctx.api.memory({ action: "create", chatId: scope.chatId, requestKey, record });
+    }
     return ctx.api.memory({ action: "create", chatId: scope.chatId, requestKey, record: { kind: "fact", tier: "long_term", status: "active", ...fields,
       sources: fields.sources || (reference ? [{ chatId: scope.chatId, id: reference.id, version: reference.version, ...(input.sourceQuote ? { quote: input.sourceQuote } : {}) }] : []),
       ...(fact ? { attributes: { ...fields.attributes, fact }, conditions: fact.conditions || [], subjectRefs: [fact.subjectId] } : {}) } });

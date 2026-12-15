@@ -17,7 +17,7 @@ async function currentRecord(ctx, scope, id) {
 
 function safeRecord(item, owner) {
   return item && item.status === "active" && item.tier === "long_term" && types.has(item.kind)
-    && !item.expiresAt && !item.validTo && item.nextOffset == null && Buffer.byteLength(item.content || "") <= 800
+    && !require("./unified-on-demand.cjs").privateDetail(item) && !item.expiresAt && !item.validTo && item.nextOffset == null && Buffer.byteLength(item.content || "") <= 800
     && !item.subjectRefs?.some(id => id !== owner) && !!item.sources?.length && item.sources.length <= 8
     && !containsSecret(item.content) && !unsafe.test(item.content);
 }

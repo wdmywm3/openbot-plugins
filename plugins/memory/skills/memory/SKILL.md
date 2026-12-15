@@ -7,7 +7,8 @@ description: 使用宿主统一记忆保存、查询和追溯事实、偏好、�
 
 新增记忆以当前聊天的实际发言为依据。群聊分段或私聊压缩时，经历须同时引用已送达的结果和说明后续用途的真人原话。明确要求记住的结果可直接保留，未完事项需要用到的结果先待确认。例行问答、能力说明和送达回执留在聊天历史里。工具日志、模型思考、召回注入和平台通知不作新增记忆。旧版持续会话整理不提取经历。organize 仅处理插件已发放 ticket 的整理批次，普通聊天仍使用 recall 和宿主 memory。
 
-自动新增事实须给出具体后续用途：facts.retention={basis,reason}，basis 为 explicit、boundary、stable、ongoing 或 ephemeral。临时下载进度、随口观感和无明确关联的第三方计划通常省略，不因有原话就保存。普通事实先待确认，供定时维护复审；本人明确记住、持续边界和已确认稳定画像可直接生效。待确认候选不当作当前事实召回。
+普通事实先待确认。本人说出的事实持续适用、将来有具体用途且遗失代价高，即使少用也可长期保留。先按发言人、对象、属性和条件查重。自然透露用 create，明确要求用 remember。记录原句和来源，subjectRefs=[发言人账号]，kind="fact"，tier="long_term"，status="active"，保留 conditions 和有效期。
+attributes.retention.reason 写使用场景，attributes.retention.lookup 填 object（对象）、attribute（属性）、value（取值）、anchor（持续适用的原话依据）、loss（遗失后果）、cues（最多四个简短问法，省去对象和答案）。对象、取值和依据逐字摘取。变化时更新取值和依据，沿用对象、属性及未变条件。临时情况、猜测、转述和敏感资料不作长期事实。
 
 空闲整理增量处理新消息；定时整理还会复审已有自动记忆，进行有依据的晋升、合并或可恢复归档。手写和手动修订内容、重要边界、明确长期保留及未完成事项受保护。检索次数或采用次数低不能单独构成归档理由。每条新增都需在当前聊天按对象、属性或事项核对已有记录，不能用一次泛泛搜索代替逐条查重。
 
@@ -19,17 +20,17 @@ description: 使用宿主统一记忆保存、查询和追溯事实、偏好、�
 
 画像的 content 保存具体陈述，subjectRefs 保存成员账号，attributes.profile.basis 保存依据，sources 指向原消息并保留原话。正文省去所属成员的昵称与“自述”，保留涉及的其他人、程度、否定、时效和条件。说“我不吃鱼”写“饮食习惯 · 不吃鱼”，明确说“不喜欢吃鱼”才记录相应的口味偏好。资料变化时引用新原话修订已有条目。
 
-一条记录表达一个可核对的信息；写入前查同一对象与主题的旧记忆。相同信息补充证据，明确纠正使用 correction，现实变化使用 change 并保留生效时间；不以增加重复条目代替更新，也不把过期事项加入稳定画像。证据不足就不提取。
+一条记录只写一件有依据的事。相同信息补证据，明确纠正用 correction，现实变化用 change 并保留生效时间。
 
 日常聊天中，本人明确说出以后会用到的稳定资料、偏好、称呼或边界，本轮主动写画像。先按当前聊天的 category="profile" 和 subjectId 查重。明确要求记住用 remember，自然透露的稳定资料用 create。record.category="profile"，subjectRefs=[原始发言人账号]，kind 为 fact 或 preference，status="active"，tier="long_term"。attributes.profile 保存 section 和 basis="self_report"，attributes.fact 保存 subjectId、facet、value、assertion="self"。保留原话和条件，群聊用本轮原消息选择发言人。明确改变或纠正用同一 ID、expectedRevision 和新的原话。性别另填 profile.field="gender"、value。只有回执 ok=true 才能确认写入。
 
 用户纠正旧说法时使用 revise，携带 id、expectedRevision 和稳定 requestKey。changeType 区分 edit、correction 和 change，现实变化明确 validFrom。版本冲突后重新读取，不覆盖人工修改。forget 只用于用户明确要求永久遗忘。
 
-按含义查当前有效记忆使用本插件 recall，融合关键词与向量。需要以聊天图片查找时传实际 imageMessageId，可选从 0 开始的 imageIndex；query 可与图片一起使用。返回原图只说明与记忆有关，不能把相似画面当作同一事件。宿主 search 提供文字查询，历史审计显式选择 history 模式；read 按编号读取正文，续页携带 revision。类型为 fact、preference、experience、matter；层级为 working、long_term；生命周期与事项进度分别保存。针对当前问题写检索词，必要时补充有效前文；没有匹配不等于从未发生。
+按含义查当前有效记忆使用本插件 recall，融合关键词与向量。需要以聊天图片查找时传实际 imageMessageId，可选从 0 开始的 imageIndex；query 可与图片一起使用。返回原图只说明与记忆有关，不能把相似画面当作同一事件。宿主 search 提供文字查询，历史审计显式选择 history 模式；read 按编号读取正文，续页携带 revision。类型为 fact、preference、experience、matter；层级为 working、long_term；生命周期与事项进度分别保存。没命中所问属性时，用对象别名或原话关键词补查一次。
 
 待确认、已失效、被纠正、条件不符或来源被删除的内容不可当作当前事实。简短追问需找到同一说话人的有效前文；换题后不把旧话题硬接进来。戳一戳等单独的平台通知不触发自动召回。
 
-自动召回只围绕本轮回复目标匹配正式记忆，旁聊不会逐条触发查询。需要查原始聊天或图片历史时，主动调用 recall，设置 searchIn=chat_history，提供 query 或真实 imageMessageId、imageIndex；默认 searchIn=memories 只查正式记忆。返回的 chatHistory 是原始消息片段，未经过记忆整理，不能当作已经确认的事实。按返回编号核对上下文，检索工具也不应把全部聊天记录塞入当前会话。
+只有用户意图需要核对原话且当前聊天有权限时，才用 recall 的 searchIn=chat_history 按关键词或图片编号查相关片段。结合后续更正核实，不能借历史恢复已忘、已撤回或无权查看的内容。
 
 要定位因过大而跳过的图片，使用 recall 的 searchIn=skipped_images。query 匹配原消息文字或图片名称，也可用 imageMessageId 和 imageIndex 定位标记。结果提供原消息编号和图片序号。
 

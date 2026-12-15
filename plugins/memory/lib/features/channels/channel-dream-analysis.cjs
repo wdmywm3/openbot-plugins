@@ -153,7 +153,7 @@ function validateExtraction(raw, messages, containsSecret = () => false) {
     } catch (error) { throw new DreamOutputError(error.message); }
     return { content: item.content.trim(), kind: item.kind === "preference" ? "preference" : "fact", fact,
       ...(item.profileSection !== undefined ? { profileSection: item.profileSection } : {}),
-      supersedes: { ...item.supersedes }, changeType: item.changeType, validFrom, validTo,
+      supersedes: { ...item.supersedes }, changeType: item.changeType, validFrom, validTo, ...(item.lookup ? { lookup: item.lookup } : {}),
       reviewStatus: item.reviewStatus === "pending" || !proof.length ? "pending" : "confirmed", sourceIds, evidence: proof };
   }).filter(Boolean), invalidations: invalidations.map((item, index) => ({
     id: String(item.id || ""), revision: Number(item.revision), evidence: evidence(item.evidence, `第 ${index + 1} 条纠错`),
