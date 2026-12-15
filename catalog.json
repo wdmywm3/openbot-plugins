@@ -479,7 +479,7 @@
     {
       "id": "image-studio",
       "name": "画图",
-      "version": "0.6.10",
+      "version": "0.6.11",
       "description": "生成图片或动图，可用多张参考图改图，也可让角色模仿参考图中的表情和动作。",
       "category": "utility",
       "main": "index.js",
@@ -508,14 +508,14 @@
           "请先将 OpenBot 更新至支持补发旧图的版本，再更新本插件。",
           "使用 Codex 绘图前，请先在模型设置中完成登录。"
         ],
-        "changelog": "画表情包前优先查表情库避免重复新增；表情成品默认不自动收藏，改为核对无误或群友确认后再调用收藏工具。",
+        "changelog": "配合 OpenBot 0.2.9 自动匹配请求消息中的参考图。读取失败后，重试时缺少参考图会暂停生成并提示补齐。",
         "components": [
           "tools",
           "skills"
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "de31586d53e2fa7a5d3a90236eed056b63d9e810",
+      "ref": "c309d7ade9a9e3a55ea2d5d14406bf4bd804b21a",
       "files": [
         {
           "path": "README.md",
@@ -524,13 +524,13 @@
         },
         {
           "path": "index.js",
-          "size": 50391,
-          "sha256": "63d65fc976fba7c440e00281116e73d6b0a50b968183d7bc0b60f2b7de9a764c"
+          "size": 53204,
+          "sha256": "22de449169cd9660a28160b7985e4f60dc28cf1faf586afdc06ef8d8652833b6"
         },
         {
           "path": "plugin.json",
-          "size": 27988,
-          "sha256": "a3b5f281ad00f8fc9e6283e3b16110ed72b5caa9b200ac86667eac83a49a7e34"
+          "size": 28204,
+          "sha256": "b6d9a42474f35ac190feb326d628f577e2b234be3751616bf4504ccb9c9c22f2"
         },
         {
           "path": "skills/gpt-image/LICENSE.txt",
@@ -549,8 +549,8 @@
         },
         {
           "path": "skills/imagegen/SKILL.md",
-          "size": 10167,
-          "sha256": "8800ce330776183a1a507b5c4cbf3f4c9382d64d839da06de7b3f03266e85041"
+          "size": 10014,
+          "sha256": "b5c389ed35c04d8c90f649e0dbd2c1c4a849fff9e194599f3a3ba21cf5654cbd"
         },
         {
           "path": "skills/imagegen/references/prompting.md",
@@ -569,8 +569,8 @@
         },
         {
           "path": "skills/imagegen/references/tool-use.md",
-          "size": 5620,
-          "sha256": "5ff6ac777bde46d3d1b388ab28713e3e6bab7f563d7b7faaaa93e1f1dd0b34f9"
+          "size": 5125,
+          "sha256": "dc291ae0575c50d84799d5339da3fabb45be41c104000909e61e3c52fa4d09c1"
         },
         {
           "path": "ui/reference.css",
@@ -890,7 +890,7 @@
     {
       "id": "memory",
       "name": "记忆 Plus",
-      "version": "2.8.1",
+      "version": "2.9.0",
       "description": "为统一记忆提供自动召回、人物画像、主题知识、常驻记忆、技能学习和公开资料查证。",
       "category": "assistant",
       "main": "index.js",
@@ -927,7 +927,7 @@
           "请先安装 OpenBot 0.2.7 或支持技能学习和只读查证的兼容版本。",
           "查证公开资料需要在当前聊天启用并授权搜索插件。"
         ],
-        "changelog": "修复翻页时反复用旧消息判断是否学习技能的问题。群聊按原提问者核对反馈。只有机器人新增回复时，跳过事实、画像和梗的提取。",
+        "changelog": "新学或修订技能时优先查证公开资料。经过复核，稳定且无冲突的判断依据可以写入技能和记忆。查证记录显示修订结果。",
         "components": [
           "hooks",
           "tools",
@@ -936,12 +936,12 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "ef5e171993dad11ec4be3a96fd9787d18bfdbcc2",
+      "ref": "c309d7ade9a9e3a55ea2d5d14406bf4bd804b21a",
       "files": [
         {
           "path": "README.md",
-          "size": 18100,
-          "sha256": "35b8922d59d318fc6b57fe6b2fc3b44a9fc1fd40d8a7ba62c99186a45b6c68aa"
+          "size": 18618,
+          "sha256": "9a6f3daea4891aadd164b564ef4d3bf1c6acfd180baea50c094174d12d27e063"
         },
         {
           "path": "followup-runtime.cjs",
@@ -1101,17 +1101,17 @@
         {
           "path": "package-lock.json",
           "size": 1241,
-          "sha256": "dc1a3915984e53864146a3e61975e01254422dda434469dbb7af40cf1104caca"
+          "sha256": "9d2716ecacae6ac9a5156f326561e5fa1690c6002f1fc134acda5a4256ecb1b3"
         },
         {
           "path": "package.json",
           "size": 166,
-          "sha256": "a921c605471a5b1adc2c9403c0f8a5df961d89c27308779c5ec14ae057653036"
+          "sha256": "33a69b338ca3ba95774fac063d7236882accba68d741dbdb6fa1d55a7d16ea11"
         },
         {
           "path": "plugin.json",
-          "size": 17582,
-          "sha256": "67e2c1bf0eb88506a49f66201ae9da1299d2ea18a8ca35b73fe4b2e3c798a5c6"
+          "size": 17567,
+          "sha256": "f2a877f8ff39e40f7d299b12df6285df3aa620b54754eafac4d95513522c8080"
         },
         {
           "path": "process.cjs",
@@ -1120,13 +1120,18 @@
         },
         {
           "path": "public-research.cjs",
-          "size": 7579,
-          "sha256": "915d20ca6f2dd310db1d8f3c0347aca0e24956dc6717acb6a2b00c2088aefbd8"
+          "size": 11403,
+          "sha256": "814dd97eb0b7a25607a9d841797422989800e5d4e37ab73fcdaba3662011b550"
         },
         {
           "path": "recall-context.cjs",
           "size": 3146,
           "sha256": "d8af0185a6cb589180d93d6294da3746901b7e0ba6045a57e31f1f51f1fb01e2"
+        },
+        {
+          "path": "research-edits.cjs",
+          "size": 8838,
+          "sha256": "6b3e99cebabafdb8917c10b8517b786b1cd2dd99bb9d8c95a1b3385b1ab47686"
         },
         {
           "path": "research-evidence.cjs",
@@ -1135,13 +1140,13 @@
         },
         {
           "path": "research-prompts.cjs",
-          "size": 4092,
-          "sha256": "32ef74caab3141429cc163b916792ae6795c60f78aa4fbadb65d41619dab163e"
+          "size": 5102,
+          "sha256": "77471e3afd38a0458c34bccd29d0b099b541061a1683ed12c8435ab4dc0eaaf2"
         },
         {
           "path": "research-store.cjs",
-          "size": 5751,
-          "sha256": "c89ba76d790c53af1e568eff50925f5cf3b8ac71fb8529839b15f1b9e57bc838"
+          "size": 5883,
+          "sha256": "21c86fa3c0591becf61ca94aed660d060f080d7072ed5b0990d2d0fab89eb2ac"
         },
         {
           "path": "retrieval.cjs",
@@ -1155,8 +1160,8 @@
         },
         {
           "path": "skill-learning.cjs",
-          "size": 16136,
-          "sha256": "c83cacfd99253a82a170e6a02a47e8cdd640114993e63b1d4428da06e79186dd"
+          "size": 16081,
+          "sha256": "7faa5e0b1c092e6e82421aaff1d90a4e2828da7f27611e41a7b21e826f3ea6a6"
         },
         {
           "path": "skill-material.cjs",
@@ -1165,8 +1170,8 @@
         },
         {
           "path": "skill-memory.cjs",
-          "size": 5696,
-          "sha256": "ab5b8690e4a24b08eb0566c55c288e04066db8c5d0b5e70883e860c859b373b6"
+          "size": 5943,
+          "sha256": "b040b8c3c3eba5b4123194c3a323bea3b0a02297d0a9e882b2d7666dfdcf1ba2"
         },
         {
           "path": "skill-prompts.cjs",
@@ -1175,8 +1180,8 @@
         },
         {
           "path": "skill-store.cjs",
-          "size": 13623,
-          "sha256": "e66dc161a5f033231f02c83a4821f8d1ae4f0054af556423f9b6aebf9ccb8d37"
+          "size": 14130,
+          "sha256": "a2ed68a1de48162fb72c0bda32783100cbc4935c9f0f8949bc5faa5257bb1a5c"
         },
         {
           "path": "skills/memory/SKILL.md",
@@ -1200,8 +1205,8 @@
         },
         {
           "path": "ui/app.js",
-          "size": 19099,
-          "sha256": "8fff52202816a0cc9ab0748e9282a8a67f861c3eb19c4c2fa33993f63232992a"
+          "size": 19356,
+          "sha256": "21e7d5dd8100d881b3e4a5146663e5739f28e8bf1d56904f756f362b89ab0e45"
         },
         {
           "path": "ui/details.html",
@@ -1230,8 +1235,8 @@
         },
         {
           "path": "unified-candidates.cjs",
-          "size": 7183,
-          "sha256": "ed0bbe7fd12f416f0f9e3dcd22cd4a4594a42925d7bd9d76133f8efe7ca4e93d"
+          "size": 7262,
+          "sha256": "264464c8a34c697220e75940697f2d670c1799274ef4947fd9c9bd0d1f73dd6f"
         },
         {
           "path": "unified-catalog-cache.cjs",
@@ -1295,8 +1300,8 @@
         },
         {
           "path": "unified-material-policy.cjs",
-          "size": 1462,
-          "sha256": "543b8768dfa15e54a8bb8ea8e64a152d30d14323b951b17d7051431f5f8f8733"
+          "size": 2211,
+          "sha256": "47f733beccc9424dcf949d3f0c6187e9e80458f6902bbcbb3d55ddb206f8db52"
         },
         {
           "path": "unified-memes.cjs",
@@ -1360,8 +1365,8 @@
         },
         {
           "path": "unified-runtime.cjs",
-          "size": 46098,
-          "sha256": "e1ce318ecac2a8c6ff91ccbde78f189c8020fbdd7cdf2728c311c68b19d4b911"
+          "size": 46276,
+          "sha256": "b3ff3fadca63f9583dc2a2af9a0dbdf1f0bf03facfb4023377d83653bcdbf90e"
         },
         {
           "path": "unified-scheduling.cjs",
@@ -1531,7 +1536,7 @@
     {
       "id": "search",
       "name": "搜索",
-      "version": "0.3.5",
+      "version": "0.3.6",
       "description": "搜索并核对网页资料、按描述找参考图，或用聊天图片查出处。",
       "category": "utility",
       "main": "index.js",
@@ -1555,14 +1560,14 @@
           "需要 OpenBot 0.1.120 或更高版本。",
           "Google 图片搜索需在已结算的项目启用 Cloud Vision API，并配置允许调用该 API 的 Key。"
         ],
-        "changelog": "区分搜索请求被拒绝、服务返回错误和结果缺失。保留可用的状态码、错误码和参数名。",
+        "changelog": "AnySearch 报错时显示失败的操作和服务返回的错误码。读取网页时保留原始链接的完整路径。",
         "components": [
           "tools",
           "skills"
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "de31586d53e2fa7a5d3a90236eed056b63d9e810",
+      "ref": "c309d7ade9a9e3a55ea2d5d14406bf4bd804b21a",
       "files": [
         {
           "path": "README.md",
@@ -1571,18 +1576,18 @@
         },
         {
           "path": "index.js",
-          "size": 38542,
-          "sha256": "591abf4d94528e5b05c4093427c2df012935e68f9370aea2830457fa022fef3f"
+          "size": 39103,
+          "sha256": "dc9e430be911b0247f3161fee3eb0d3839855af533849a5b6a0dfa1270b4535f"
         },
         {
           "path": "plugin.json",
-          "size": 15268,
-          "sha256": "18ae79bde06e5bbc4576fcfaa615be7dfb4c956128b3b69e8c68abd335e9150e"
+          "size": 15260,
+          "sha256": "9d79b38a8b7b98b40fdbbf1ab78a48214e00bb28c700cabe63f62bc24d106f5a"
         },
         {
           "path": "skills/search/SKILL.md",
-          "size": 5225,
-          "sha256": "cfdfd6760d4f866a323d4849cf3405b1cd9e132c0ec249dab3b606c0e22a8579"
+          "size": 5047,
+          "sha256": "d6ee918bcc39aa26e72a34cb9d2b31dc616e27c7cd58afd8fe4a6730619fbddb"
         }
       ]
     },
