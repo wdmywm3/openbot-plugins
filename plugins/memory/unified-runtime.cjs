@@ -144,9 +144,7 @@ async function processOnce(ctx) {
   const maintained = await maintenance.run(ctx, storage, scope, { manual: reason === "manual" || !!state(storage, scope).maintenanceManual });
   if (!maintained.pending) {
     save(storage, scope, { maintenanceRequested: false, maintenanceManual: false });
-    await reviewStartupMemory(ctx, storage, scope);
-    const reviewed = await research.run(ctx, storage, scope, reason === "manual" || !!live.maintenanceManual);
-    if (reviewed) maintained.research = reviewed;
+    await completeReview(ctx, storage, scope, ingested, maintained, reason === "manual" || !!live.maintenanceManual);
   }
   return { ...ingested, pending: !!maintained.pending, saved: (ingested.saved || 0) + (maintained.changed || 0), maintenance: maintained, usage };
 }
@@ -155,6 +153,7 @@ async function learnSkills(ctx, storage, scope) {
   try {
     const result = await skillLearning.run(ctx, storage, scope);
     if (result?.pending || state(storage, scope).skillPending) save(storage, scope, { skillPending: !!result?.pending });
+    if (result?.published) result.research = await research.run(ctx, storage, scope, false, result.published);
     return result;
   } catch (error) {
     ctx.signal.throwIfAborted();
@@ -187,13 +186,16 @@ async function processForks(ctx, storage, scope, manual) {
   if (!maintained.pending) {
     save(storage, scope, { maintenanceRequested: false, maintenanceManual: false,
       maintenanceNextRun: nextRun(state(storage, scope).settings, Date.now()) });
-    await reviewStartupMemory(ctx, storage, scope);
-    const reviewed = await research.run(ctx, storage, scope, reason === "manual" || !!live.maintenanceManual);
-    if (reviewed) maintained.research = reviewed;
+    await completeReview(ctx, storage, scope, ingested, maintained, reason === "manual" || !!live.maintenanceManual);
   }
   return { ...ingested, pending: !!maintained.pending, saved: ingested.saved + (maintained.changed || 0), maintenance: maintained, usage };
 }
-async function reviewStartupMemory(ctx, storage, scope) {
+async function completeReview(ctx, storage, scope, ingested, maintained, manual) {
+  const reviewed = ingested.skills?.published ? ingested.skills.research : await research.run(ctx, storage, scope, manual);
+  if (reviewed) {
+    maintained.research = reviewed;
+    maintained.changed += reviewed.memories || 0;
+  }
   try { await startupMemory.run(ctx, storage, scope); }
   catch (error) { ctx.signal.throwIfAborted(); console.warn("[memory] 常驻记忆未更新，等待下次 Dream", error.code || "index_unavailable"); }
 }

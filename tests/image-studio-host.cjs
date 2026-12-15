@@ -157,6 +157,20 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
       plugin.config.allowNonOwnerDrawing = true;
       await finish({ prompt: "edit", references: [{ messageId: "reference" }] }, "edit");
       assert.equal(requests.at(-1).url, "https://api.openai.com/v1/images/edits");
+      const scoped = { ...context, requestId: "drawing-ref", channelPrincipal: { ...context.channelPrincipal, messageId: message.id } };
+      const priorCalls = requests.length;
+      const mismatch = await finish({ prompt: "edit", references: [{ messageId: message.id },
+        { assetRef: sessionAssetRef("session", "images", "other.png") }] }, "mismatch", "failed", scoped);
+      assert.match(mismatch.error, /不匹配.*messageId.*index/);
+      assert.equal(mismatch.errorCode, "PLUGIN_PUBLIC_ERROR");
+      for (const references of [undefined, [{ messageId: message.id }]]) {
+        const retry = await finish({ prompt: "retry", ...(references ? { references } : {}) }, "retry-" + (references?.length || 0), "failed", scoped);
+        assert.match(retry.error, /保留全部 2 张/);
+      }
+      assert.equal(requests.length, priorCalls);
+      await finish({ prompt: "edit", references: [{ messageId: message.id }, { assetRef: message.media[0].assetRef }] }, "corrected", "completed", scoped);
+      assert.equal(requests.at(-1).body.images.length, 2);
+      assert.equal(requests.at(-1).body.images[1].image_url, "data:image/png;base64," + png.toString("base64"));
       const animated = await finish({ prompt: "animated", format: "gif", frameCount: 2 }, "animated");
       assert.equal(animated.result.images[0].mimeType, "image/gif");
       const delivered = await runtime.resolvePluginMedia(channel, "chat", [{ type: "image", data: { file: animated.result.images[0].url } }]);
@@ -249,7 +263,7 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     assert.match(invalid.error, /图片格式不受支持，请使用 PNG、JPEG、WebP 或 GIF/);
     plugin.config.instanceHourly = 1;
     const beforeQuota = requests.length;
-    const limited = await finish({ prompt: "quota" }, "over-quota", "failed", owner);
+    const limited = await finish({ prompt: "quota" }, "over-quota", "failed", { ...owner, requestId: "new-request" });
     assert.equal(requests.length, beforeQuota);
     assert(rows.some(row => row.level === "info" && row.code === "PLUGIN_PUBLIC_ERROR" && row.message === limited.error));
     plugin.enabled = false;

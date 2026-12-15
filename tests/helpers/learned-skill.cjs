@@ -64,6 +64,8 @@ async function exercise({ call, storage, scope, runtime, channel, principal, pay
   const page = await read();
   assert.equal(page.skills?.[0]?.name,name,JSON.stringify(page.skillLog));
   assert.equal(page.researchLog?.items[0]?.status,"accepted",JSON.stringify(page.researchLog));
+  assert.equal(page.researchLog.items[0].skills,1,JSON.stringify(page.researchLog.items));
+  assert.equal(page.skills[0].version,2);
   const context = { channelPrincipal:principal, requestId:"skill-test", purpose:"chat" };
   const path = require("node:path"), fs = require("node:fs");
   const sdk = require("node:module").createRequire(path.join(process.env.OPENBOT_HOST_ROOT || path.resolve(__dirname,"../../../openbot"),"package.json"));
@@ -92,8 +94,11 @@ async function exercise({ call, storage, scope, runtime, channel, principal, pay
   const boundary = loaded.skillContext.indexOf("</system-reminder>");
   assert(boundary > 0 && loaded.skillContext.indexOf("docs.example/distinct") > boundary, "public citation stays outside the approved method");
   assert(loaded.skillContext.slice(boundary).includes("external_content"));
-  const original = await call("manage",{chatId,action:"skillRead",name,version:1});
-  assert(!original.content.includes("唯一标识") && !original.content.includes("docs.example"));
+  const old = await call("manage",{chatId,action:"skillRead",name,version:1});
+  assert(!old.content.includes("唯一标识"));
+  const original = await call("manage",{chatId,action:"skillRead",name,version:2});
+  assert(original.content.includes("唯一标识") && !original.content.includes("docs.example"));
+  assert(loaded.skillContext.slice(0,boundary).includes("唯一标识"));
   await runtime.readPluginSkillForModel(entry.id,{},context);
   assert.equal((await read()).skills[0].uses,1);
   const receive = { channelId:channel.id, chatId:"onebot:group:receiver" };
@@ -114,6 +119,7 @@ async function exercise({ call, storage, scope, runtime, channel, principal, pay
   }
   const first = await receiveSkill(name,"汇总工单");
   assert(first.result.skillContext.includes("跨版本分别计数"));
+  assert(first.result.skillContext.includes("唯一标识"));
   const receiver = () => call("list",{chatId:receive.chatId,includeChats:false});
   const local = await receiver();
   assert(!local.settings.enabled);
@@ -123,10 +129,10 @@ async function exercise({ call, storage, scope, runtime, channel, principal, pay
   const view = await runtime.openPluginView(channel.id, "memory", "library");
   assert(view.actions.includes("@skills.export"));
   const save = (extra = {}) => runtime.callPluginViewAction(view.token, "@skills.export",
-    { chatId: receive.chatId, name, revision: 1, ...extra });
+    { chatId: receive.chatId, name, revision: 2, ...extra });
   await assert.rejects(save({ name: "../escape" }));
   await assert.rejects(save({ chatId: "onebot:private:stranger" }));
-  await assert.rejects(save({ revision: 2 }), /版本/);
+  await assert.rejects(save({ revision: 1 }), /版本/);
   const saved = await save({ content: "untrusted", directory: "untrusted" });
   assert.deepEqual(saved, { canceled: false, folder: name });
   const folder = path.join(root,name), file = path.join(folder,"SKILL.md");

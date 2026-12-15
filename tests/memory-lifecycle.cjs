@@ -108,7 +108,10 @@ async function main() {
           const items = input.records?.filter(row => row.kind === "skill").map(row => row.n);
           const reply = { research_select: { items, terms: ["去重"], angle: "conditions" }, research_privacy: { public: true },
             research_assess: { decision: "accept", refs: [1], finding: "缺少唯一标识时，去重结果无法保证准确。" },
-            research_align: { grounded: true, useful: true, conflict: false } }[input.dimension];
+            research_align: { grounded: true, useful: true, conflict: false,
+              edits: [{ n:1, step:1, sentence:1 }] },
+            research_review: { checks:[{n:1, grounded:true, stable:true, preserved:true, conflict:false, transferable:true,
+              positive:"缺少编号的记录单独核对", negative:"按渠道统计时不能按工单合并"}] } }[input.dimension];
           return { modelId: "fixture", text: JSON.stringify(reply) };
         }
         if (request.prompt?.includes('"dimension":"skill_')) {

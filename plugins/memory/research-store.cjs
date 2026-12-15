@@ -36,14 +36,14 @@ function storeFor(storage, space) {
       return blocked;
     } catch (error) { db.exec("ROLLBACK"); throw error; }
   }
-  function save(stage, items, note) {
+  function save(stage, items, note, revised) {
     const expires = note.checkedAt + (note.freshness === "short" ? 3 : 14) * DAY;
     db.exec("BEGIN IMMEDIATE");
     try {
       db.prepare("DELETE FROM plus_research_notes WHERE space=? AND expires<=?").run(space, note.checkedAt);
       const insert = db.prepare("INSERT OR REPLACE INTO plus_research_notes(space,parent,expires,body) VALUES(?,?,?,?)");
-      for (const item of items) insert.run(space, parent(item), expires, JSON.stringify(note));
-      log(stage, "accepted", note.topic, { parents: items.map(parent), finding: note.finding, sources: note.sources, expires });
+      for (const item of items) insert.run(space, parent(item), expires, JSON.stringify({ ...note, integrated: item.integrated }));
+      log(stage, "accepted", note.topic, { parents: items.map(parent), finding: note.finding, sources: note.sources, expires, ...revised });
       db.exec("COMMIT");
     } catch (error) { db.exec("ROLLBACK"); throw error; }
   }
@@ -55,8 +55,8 @@ function storeFor(storage, space) {
     const rows = db.prepare("SELECT id,at,stage,status,topic,detail FROM plus_research_events WHERE space=? AND id<? ORDER BY id DESC LIMIT 11")
       .all(space, Number.isSafeInteger(before) ? before : Number.MAX_SAFE_INTEGER);
     const items = rows.slice(0, 10).map(({ detail, ...event }) => {
-      const { finding, sources, code, message, gap, question, expires } = JSON.parse(detail);
-      return { ...event, finding, hasSources: !!sources?.length, code, message, gap, question, expires };
+      const { finding, sources, code, message, gap, question, expires, memories, skills } = JSON.parse(detail);
+      return { ...event, finding, hasSources: !!sources?.length, code, message, gap, question, expires, memories, skills };
     });
     return { items, next: rows.length > 10 ? items.at(-1).id : undefined };
   }
@@ -89,7 +89,8 @@ async function references(ctx, storage, scope, items) {
       if (prior.memoryIds && !prior.memoryIds.includes(item.id) && prior.memoryIds.length < 3) prior.memoryIds.push(item.id);
       continue;
     }
-    const entry = { ...(item.kind !== "skill" ? { memoryIds: [item.id] } : {}), topic: note.topic, finding: note.finding, checkedAt: new Date(note.checkedAt).toISOString().slice(0, 10),
+    const entry = { ...(item.kind !== "skill" ? { memoryIds: [item.id] } : {}), topic: note.topic,
+      ...(!note.integrated ? { finding: note.finding } : {}), checkedAt: new Date(note.checkedAt).toISOString().slice(0, 10),
       sources: note.sources.map(s => s.url) };
     if (result.length < 2 && JSON.stringify([...result, entry]).length <= 2450) result.push(entry);
   }

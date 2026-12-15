@@ -40,6 +40,7 @@ module.exports = async ({ fromHost, runtime, channel, plugin, action, scope, roo
     await expect(view.locator("#skill-events")).toContainText("使用");
     await view.locator("#skills > summary").click();
     await view.locator("#research-log > summary").click();
+    await expect(view.locator("#research-events")).toContainText("已修订 1 项技能");
     await expect(view.locator("#research-events")).toContainText("缺少唯一标识时");
     await view.locator("#research-events details > summary").first().click();
     await expect(view.locator("#research-events")).toContainText("https://docs.example/distinct");

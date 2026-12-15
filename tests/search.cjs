@@ -37,6 +37,19 @@ const plain = value => JSON.parse(JSON.stringify(value));
   await plugin.batch_search(ctx); assert.equal(calls.at(-1).options.body.params.name, "batch_search"); assert.equal(calls.at(-1).options.body.params.arguments.queries.length, 2);
   ctx.input = { domains: ["code"] }; await plugin.get_sub_domains(ctx); assert.equal(calls.at(-1).options.body.params.arguments.domains[0], "code");
   ctx.input = { url: "https://example.org" }; await plugin.read_webpage(ctx); assert.equal(calls.at(-1).options.body.params.name, "extract");
+  for (const [body, expected] of [
+    [{ content: [{ type: "text", text: "extract_failed\nUnable to extract content from the URL." }] }, "extract_failed"],
+    [{ structuredContent: { error_code: "invalid_url" }, content: [] }, "invalid_url"],
+    [{ content: [{ type: "text", text: "fixture-private\nextract_failed" }] }, undefined],
+  ]) {
+    ctx.api.request = async (url, options) => options.body.method === "tools/call"
+      ? { ok: true, status: 200, body: "data: " + JSON.stringify({ id: options.body.id, result: { isError: true, ...body } }) + "\n\n" }
+      : anySearchRequest(url, options);
+    await assert.rejects(plugin.read_webpage(ctx), error =>
+      error.code === "SEARCH_RPC_ERROR" && error.details.upstreamCode === expected
+      && error.message === "AnySearch 提取网页正文失败" + (expected ? "（错误码 " + expected + "）。" : "。"));
+  }
+  ctx.api.request = anySearchRequest;
   ctx.api.getCapabilities = async () => ({ limits: { attachmentInlineBytes: 16 * 1024 * 1024 } });
   const data = Buffer.alloc(6 * 1024 * 1024 + 1).toString("base64");
   ctx.input = { messageId: "message", index: 1 };

@@ -9,8 +9,8 @@ description: 搜索并查证网页资料，按描述找参考图并交给画图�
 
 直接调用对应搜索工具并传入参数；独立查询和已知网址的读取可以并行。需要用某项搜索返回的链接时，等那一项完成即可。
 
-- status=running 时保留回执的 id。按回执提示的 pollAfterSeconds，用内置 plugin 工具（action: "status", pluginId: "search", jobId: 该 id）取进度。启动时若指定了群成员的 _messageId，查询时沿用。等待期间可以处理其他独立线索。
-- `status=completed` 时直接读本次回执的 `result`，停止查询该任务的进度。若仍缺关键事实，打开来源页核实；需要凭画面辨认时，按下文步骤取图。直接处理当前聊天提问时，资料足够就用当前聊天的回复工具（如 `chatReply` / `qqReply`）回给对方结论和来源，先前发过“我去找找”也要跟进这条答复。
+- `running` 时按回执的等待时间，用 `plugin` 原样提交 `nextCall`。旧回执没有这个字段时，用 `status` 查询，`pluginId` 和 `jobId` 分别照抄回执的 `pluginId` 和 `id`。启动时传过 `_messageId`，查询时把它填入 `messageId`。
+- `completed` 时直接读回执里的 `result`。证据足够就回复结论和来源。还缺关键事实时核对原文。遇到 `extract_failed`，先搜索核对完整网址，链接无误仍取不到正文就换来源。
 - 批量搜索逐项判断。某一项没有匹配或返回错误时，保留其他项已查到的资料。`failed`、`interrupted` 或已取消的任务结束轮询。仍有可用来源就继续核对，最后如实说明影响答案的缺口。
 
 ## 查找和查证资料

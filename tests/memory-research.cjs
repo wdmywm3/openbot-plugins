@@ -156,6 +156,7 @@ function fixture(options = {}) {
       content:JSON.stringify({tool,ok:true,result:{ok:true}})},"u"));
     Date.now=realNow;
     await require("./helpers/public-search.cjs")();
+    await require("./helpers/research-edits.cjs")(storage);
     console.log("Memory research: facts, events, private and group scope, ordinary-first, bounded deepening, citations, conflicts, expiry, isolation and withdrawal passed");
   } finally { Date.now=realNow;close();fs.rmSync(root,{recursive:true,force:true}); }
 })().catch(error=>{console.error(error);process.exitCode=1});

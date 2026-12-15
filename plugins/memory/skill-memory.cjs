@@ -1,7 +1,7 @@
 "use strict";
 const { hash } = require("./unified-state.cjs");
 const { terms } = require("./skill-store.cjs");
-const { localKnowledge } = require("./unified-material-policy.cjs");
+const { localKnowledge, originalContent } = require("./unified-material-policy.cjs");
 const signals = text => terms(text).slice(0, 96).map(word => hash(word).slice(0, 12));
 
 function excerpt(text, width) {
@@ -38,11 +38,13 @@ async function scan(ctx, scope, prior, query, sensitive) {
   const index = (prior.memoryIndex || []).filter(r => !changes.has(r.id));
   const load = async pointer => {
     if (pointer.kind === "forget") return;
-    const item = await read(ctx, scope, pointer.id);
+    let item = await read(ctx, scope, pointer.id);
+    if (item?.attributes?.researchEdit && item.nextOffset != null) item = await read(ctx, scope, pointer.id, 6000);
     if (!localKnowledge(item, home) || item.id !== pointer.id || item.revision !== pointer.revision
       || !item.content?.trim() || sensitive(item.content) || !item.sources?.length
       || item.sources.length > 8 || !item.sources.every(r => r.chatId === chatId && r.id && r.version)) return;
-    let text = item.content;
+    let text = originalContent(item);
+    const explained = text !== item.content;
     if (item.nextOffset != null) {
       if (!Number.isSafeInteger(item.contentLength) || item.contentLength <= item.nextOffset) return;
       const offset = Math.max(item.nextOffset, item.contentLength - 720);
@@ -51,9 +53,10 @@ async function scan(ctx, scope, prior, query, sensitive) {
         || sensitive(last.content) || (await read(ctx, scope, item.id, 1))?.revision !== item.revision) return;
       text += (offset > item.nextOffset ? "\n[…省略…]\n" : "") + last.content;
     }
-    const direct = item.tier === "long_term" && item.updatedBy?.startsWith("user:");
+    const writer = explained ? item.createdBy : item.updatedBy;
+    const direct = item.tier === "long_term" && writer?.startsWith("user:");
     return { id: item.id, revision: item.revision, kind: item.kind, text, sources: item.sources,
-      author: direct ? item.updatedBy.slice(5) : "", fresh: changes.has(item.id), home };
+      author: direct ? writer.slice(5) : "", fresh: !explained && changes.has(item.id), home };
   };
   const fresh = await eachBatch([...changes.values()], load);
   const keys = new Set([...signals(query), ...fresh.flatMap(r => signals(r.text))]);

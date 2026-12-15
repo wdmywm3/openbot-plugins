@@ -131,6 +131,17 @@ const deferred = () => { let resolve; const promise = new Promise(done => { reso
     job = await finish(await start(chatA, "role-back", { mode: "selfie", selfieView: "back", prompt: "从背面画我" }));
     assert.equal(job.status, "completed", job.error);
     assert.deepEqual(lastImages(), [backUrl, frontUrl]);
+    const turn = context(chatA);
+    turn.requestId = "group-selfie";
+    turn.channelPrincipal.senderId = "";
+    turn.channelPrincipal.groupMessageSources = [{ messageId: message.id, senderId: "member" }];
+    job = await finish(await runtime.runNativePluginTool(tool, {
+      mode: "selfie", prompt: "模仿图1的动作", _title: "动作自拍", _messageId: message.id,
+      references: [{ assetRef: message.media[1].assetRef }],
+    }, turn));
+    assert.equal(job.status, "completed", job.error);
+    assert.equal(job.title, "动作自拍");
+    assert.deepEqual(lastImages(), ["data:image/png;base64," + second.toString("base64"), frontUrl]);
     const mixed = { mode: "selfie", selfieView: "back", purpose: "sticker", prompt: "模仿图1的惊叫表情，沿用图2的背景",
       references: [0, 1].map(index => ({ messageId: message.id, index })) };
     job = await finish(await start(chatA, "mixed-selfie", mixed));

@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "search",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "description": "搜索并核对网页资料、按描述找参考图，或用聊天图片查出处。",
   "extensions": {
     "com.openbot": {
@@ -91,7 +91,7 @@
         {
           "name": "web_search",
           "export": "web_search",
-          "description": "搜索网页资料。completed 后读取 result：资料足够就用结论和来源答复，只有线索就用 read_webpage 核对原文。找图可传 resultType=images，要给对方看图时用 prepare_reference 取图。",
+          "description": "搜索公开网页。完成后用回执中的资料和来源回答。只有线索时用 read_webpage 核对原文。找图用 resultType=images，展示图片前用 prepare_reference 取图。",
           "scope": "all",
           "permission": "member",
           "cancellation": "cooperative",
@@ -168,7 +168,7 @@
         {
           "name": "read_webpage",
           "export": "read_webpage",
-          "description": "读取已知网址的正文。用读到的内容回答并附来源。需要截图时传 includeImages=true，从返回的候选图中选择 imageUrl 和 sourceUrl 交给 prepare_reference。",
+          "description": "读取用户提供或检索到的原始链接，保留完整路径。没有确切网址先用 web_search。需要图片时传 includeImages=true，将候选的 imageUrl 和 sourceUrl 交给 prepare_reference。",
           "scope": "all",
           "permission": "member",
           "cancellation": "cooperative",
@@ -502,7 +502,7 @@
           "Google 图片搜索需在已结算的项目启用 Cloud Vision API，并配置允许调用该 API 的 Key。"
         ],
         "usage": "启用插件后直接提问，或发送、引用图片询问出处。",
-        "changelog": "区分搜索请求被拒绝、服务返回错误和结果缺失。保留可用的状态码、错误码和参数名。"
+        "changelog": "AnySearch 报错时显示失败的操作和服务返回的错误码。读取网页时保留原始链接的完整路径。"
       },
       "requiredFeatures": [
         "pluginSettingsGroups",

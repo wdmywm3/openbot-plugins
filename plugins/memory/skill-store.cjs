@@ -21,13 +21,23 @@ function atomic(db, work) {
   catch (error) { db.exec("ROLLBACK"); throw error; }
 }
 const versionRef = ({ id, version }) => ({ id, version });
-async function openSkills(ctx, storage, scope) {
-  const caps = await ctx.api.getCapabilities?.();
+async function register(ctx, draft, row, refs) {
+  const { receipt } = await ctx.api.registerLearnedSkill({ name: draft.name, description: draft.description,
+    revision: (row?.version || 0) + 1, content: draft.content, sources: refs.map(versionRef) });
+  return { ...draft, receipt };
+}
+function skillBinding(storage, scope, caps) {
   const binding = caps?.conversationBinding;
   const group = scope.chatId.includes(":group:");
   if (!caps?.features?.learnedSkills || !binding?.account
     || !(group ? binding.groupChatId === scope.chatId : binding.privateOwner === true && scope.chatId.includes(":private:"))
     || caps.dataRestoreId && caps.dataRestoreId !== get(storage, "plus:restore")) return;
+  return { account: binding.account, group };
+}
+async function openSkills(ctx, storage, scope, caps) {
+  const binding = skillBinding(storage, scope, caps || await ctx.api.getCapabilities?.());
+  if (!binding) return;
+  const { group } = binding;
   // Only reviewed methods share an account namespace. Evidence, progress,
   // feedback and the event log are local to a single conversation.
   const local = hash(JSON.stringify([binding.account, scope.chatId]));
@@ -231,4 +241,4 @@ async function load(ctx, storage, scope) {
   }
   throw Error("技能操作无效");
 }
-module.exports = { terms, openSkills, catalog, load, versionRef, IDLE_DAYS, ARCHIVE_DAYS };
+module.exports = { terms, openSkills, skillBinding, catalog, load, versionRef, register, IDLE_DAYS, ARCHIVE_DAYS };

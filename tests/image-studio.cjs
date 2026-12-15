@@ -4,6 +4,8 @@ const source = fs.readFileSync(path.join(__dirname, "../plugins/image-studio/ind
 const { defaults, mockDatabase } = require("./image-studio-test-helpers.cjs");
 const sandbox = vm.createContext({ module: { exports: {} } }); vm.runInContext(source, sandbox);
 const draw = sandbox.module.exports.draw_image;
+const ownRef = "pa_" + "a".repeat(64);
+const publishedUrl = "openbot-asset://plugin-media/" + "b".repeat(64) + "/image";
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXioAAAAASUVORK5CYII=";
 const gif = "R0lGODlhAgABAIEAAExpcQD/AP8AAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQFCgAAACwAAAAAAgABAAACAlQKACH5BAUPAAAALAAAAAACAAEAgUxpcf//AAAA/wAAAAICVAoAOw==";
 const plain = value => JSON.parse(JSON.stringify(value));
@@ -27,9 +29,9 @@ function fixture(config = {}, input = {}) {
     async closeStream({ id }) { closes.push(id); },
     async readMessageAttachment({ messageId, maxBytes }) { assert.equal(messageId, "reference"); assert.equal(maxBytes, 600 * 1024); return { data: png, mimeType: "image/png" }; },
     async assets(request) {
-      if (request.action === "put") { stored.push(plain(request)); return { ref: "plugin-asset://fixture" }; }
-      if (request.action === "publish") { publications.push(plain(request)); return { url: "openbot-plugin-asset://published" }; }
-      if (request.action === "fromPublished") { assert.equal(request.url, "openbot-plugin-asset://another-plugin"); return { ref: "adopted" }; }
+      if (request.action === "put") { stored.push(plain(request)); return { ref: ownRef }; }
+      if (request.action === "publish") { publications.push(plain(request)); return { url: publishedUrl }; }
+      if (request.action === "fromPublished") { assert.equal(request.url, publishedUrl); return { ref: ownRef }; }
       if (request.action === "info") return { bytes: Buffer.from(png, "base64").length, mimeType: "image/png" };
       if (request.action === "read") return { data: png, done: true };
       throw Error(request.action);
@@ -55,8 +57,34 @@ function fixture(config = {}, input = {}) {
   assert.equal(fx.publications[0].compact, true); assert.equal(fx.stored[0].data, gif);
   fx = fixture({}, { purpose: "sticker", draft: true }); await draw(fx.ctx);
   assert.equal(fx.publications[0].metadata.reusable, false, "drafts are not marked as reusable outputs");
-  fx = fixture({}, { references: [{ url: "openbot-plugin-asset://another-plugin" }] }); await draw(fx.ctx);
+  fx = fixture({}, { references: [{ url: publishedUrl }] }); await draw(fx.ctx);
   assert.equal(fx.requests[0].url, "https://api.openai.com/v1/images/edits", "editing can adopt another plugin's published image");
+  const chatRef = "openbot-asset://channel-media-example/images/example.png";
+  fx = fixture({}, { references: [{ assetRef: chatRef }] });
+  fx.ctx.principal.messageId = "reference";
+  let pending;
+  fx.ctx.api.getState = async () => pending;
+  fx.ctx.api.updateState = async (_, update) => { pending = plain(update(pending)); };
+  await assert.rejects(draw(fx.ctx), { code: "PLUGIN_PUBLIC_ERROR", message: /messageId.*index/ });
+  fx.ctx.input.references = [];
+  await assert.rejects(draw(fx.ctx), /保留全部 1 张/);
+  assert.equal(fx.requests.length, 0);
+  assert(!JSON.stringify(pending).includes(chatRef));
+  const separate = fixture();
+  separate.ctx.principal.messageId = "other-message";
+  separate.ctx.api.getState = fx.ctx.api.getState;
+  await draw(separate.ctx);
+  assert.equal(separate.requests.length, 1, "a new source message can still generate without references");
+  fx.ctx.input.references = [{ messageId: "reference" }];
+  await draw(fx.ctx);
+  assert.equal(fx.requests[0].options.body.images.length, 1);
+  assert.deepEqual(pending, []);
+  for (const ref of [{ url: "https://example.invalid/x" }, { assetRef: "pa_invalid" },
+    { assetRef: ownRef, messageId: "reference" }, { url: publishedUrl, index: 1 }]) {
+    const bad = fixture({}, { references: [ref] });
+    await assert.rejects(draw(bad.ctx), { code: "PLUGIN_PUBLIC_ERROR" });
+    assert.equal(bad.requests.length, 0);
+  }
   const absent = fixture({}, { references: [{ messageId: "reference" }] });
   absent.ctx.api.readMessageAttachment = async () => ({ available: false, reason: "not_retained" });
   assert.equal((await draw(absent.ctx)).skipped, true);
@@ -135,7 +163,7 @@ function fixture(config = {}, input = {}) {
   fx.state.payload = { status: "completed", output: [{ type: "image_generation_call", status: "completed", result: png }] }; await draw(fx.ctx);
   assert.equal(fx.requests[0].url, "https://api.openai.com/v1/responses");
   assert.equal(fx.requests[0].options.body.tools[0].type, "image_generation"); assert.equal(fx.requests[0].options.body.tool_choice.type, "image_generation");
-  fx = fixture({ provider: "codex", codexModelId: "signed-in" }, { references: [{ assetRef: "plugin-asset://fixture" }] }); await draw(fx.ctx);
+  fx = fixture({ provider: "codex", codexModelId: "signed-in" }, { references: [{ assetRef: ownRef }] }); await draw(fx.ctx);
   const native = fx.requests[0].modelRequest;
   assert.equal(native.modelId, "signed-in"); assert.equal(native.tools[0].action, "edit");
   assert.equal(native.input[0].content[1].type, "input_image"); assert(!("headers" in native)); assert(!("model" in native));

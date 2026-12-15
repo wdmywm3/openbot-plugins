@@ -122,7 +122,7 @@ function fixture(pictures, config = {}) {
   for (const mode of ["image", "selfie"]) {
     fx = fixture(pictures, { selfieEnabled: true }); await fx.set();
     await assert.rejects(fx.draw({ mode, references: [...references, references[0]] }), /最多.*4/);
-    await assert.rejects(fx.draw({ mode, references: [{ assetRef: "inaccessible" }] }), /不可用/);
+    await assert.rejects(fx.draw({ mode, references: [{ assetRef: "pa_" + "0".repeat(64) }] }), /不可用/);
     assert.equal(fx.calls.length, 0);
   }
 

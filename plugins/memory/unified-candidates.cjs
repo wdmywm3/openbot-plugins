@@ -1,5 +1,6 @@
 "use strict";
 const { createHash } = require("node:crypto");
+const { originalContent } = require("./unified-material-policy.cjs");
 const { facetFor } = require("./lib/features/channels/channel-member-memory-statement.cjs");
 const stable = value => Array.isArray(value) ? value.map(stable) : value && typeof value === "object"
   ? Object.fromEntries(Object.keys(value).sort().map(key => [key, stable(value[key])])) : value;
@@ -19,7 +20,7 @@ function identity(record) {
   const fact = factIdentity(record);
   const personalFact = fact?.assertion === "self" && record.subjectRefs?.length === 1 && record.subjectRefs[0] === fact.subjectId
     && ["fact", "preference"].includes(record.kind) && (!record.category || record.category === "profile");
-  return JSON.stringify(stable({ ...(fact ? {} : { content: normalized(record.content), ...(record.nextOffset != null ? { truncated: [record.id, record.revision] } : {}) }), kind: personalFact ? "personal_fact" : record.kind || "fact", subtype: record.subtype || null,
+  return JSON.stringify(stable({ ...(fact ? {} : { content: normalized(originalContent(record)), ...(record.nextOffset != null ? { truncated: [record.id, record.revision] } : {}) }), kind: personalFact ? "personal_fact" : record.kind || "fact", subtype: record.subtype || null,
     subjectRefs: sorted(record.subjectRefs), conditions: sorted(record.conditions), validFrom: record.validFrom || null, validTo: record.validTo || null,
     progress: record.progress || null, fact, nextReviewAt: record.attributes?.nextReviewAt || null,
     reviewIntervalMinutes: record.attributes?.reviewIntervalMinutes || null, reviewOnChange: record.attributes?.reviewOnChange === true,

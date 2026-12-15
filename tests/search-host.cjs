@@ -58,7 +58,7 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
       { raw: { width: 602, height: 602, channels: 3 } }).png().toBuffer();
     const illustration = "https://example.org/works/picture.png";
     const pendingSearch = Promise.withResolvers();
-    let requests = 0, expectedKey = "fixture-key";
+    let requests = 0, expectedKey = "fixture-key", simulateExtraction = false;
     runtime = createChannelPluginRuntimeService({ fs, path, store, ensureStoreArray: arrays, resolveChannel: id => id === "bot" ? channel : null,
       botPluginsFor: registry.botPluginsFor, makeId: () => "fixture", safeError: String, isNapCatOneBotChannel: () => false,
       getPluginState: registry.getPluginState, setPluginState: registry.setPluginState, pluginStateScopeId: registry.pluginStateScopeId,
@@ -81,6 +81,18 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
         }
         if (process.argv.includes("--live-reference") && ["xn--pssy23gqgbz2d718b.com", "raw.githubusercontent.com"].includes(new URL(url).hostname))
           return fetch(url, options);
+        if (url === "https://api.anysearch.com/mcp" && simulateExtraction) {
+          const { id, method, params } = JSON.parse(options.body);
+          if (method === "notifications/initialized") return new Response(null, { status: 202 });
+          if (method === "initialize") return Response.json({ jsonrpc: "2.0", id, result: { protocolVersion: "2025-03-26" } });
+          assert.equal(method, "tools/call");
+          assert.equal(params.name, "extract");
+          const missing = params.arguments.url.endsWith("/missing");
+          const text = missing ? "extract_failed\nUnable to extract content from the URL." : "提取成功";
+          const result = { isError: missing, content: [{ type: "text", text }] };
+          return new Response("data: " + JSON.stringify({ jsonrpc: "2.0", id, result }) + "\n\n",
+            { headers: { "content-type": "text/event-stream" } });
+        }
         if (url === "https://api.anysearch.com/mcp" && process.argv.includes("--live-anysearch")) return fetch(url, options);
         if (url === "https://example.org/gallery") return new Response('<article><a href="works/detail">作品详情</a><img src="works/picture.png" alt="角色立绘"></article>',
           { headers: { "content-type": "text/html" } });
@@ -127,6 +139,21 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     assert.equal(native.images[0].imageUrl, illustration);
     assert.equal(native.results[0].title, "Artist");
     plugin.config.webProvider = "anysearch";
+    simulateExtraction = true;
+    const readPage = "plugin__search__read_webpage";
+    const missing = await runtime.runNativePluginTool(readPage, { url: "https://example.org/missing" },
+      { ...context, requestId: "missing", currentToolCallId: "read", signal: AbortSignal.timeout(15000) });
+    assert.equal(missing.status, "failed");
+    assert.equal(missing.errorCode, "SEARCH_RPC_ERROR");
+    assert.equal(missing.error, "AnySearch 提取网页正文失败（错误码 extract_failed）。");
+    assert.ok(runtime.pluginToolSchemas({ ...context, subagentDepth: 1 }).some(schema => schema.function.name === readPage));
+    assert.ok(!runtime.pluginToolSchemas({ ...context, purpose: "plugin_background" }).some(schema => schema.function.name === readPage));
+    const extracted = await runtime.runNativePluginTool(readPage, { url: "https://example.org/verified" },
+      { ...context, requestId: "verified", currentToolCallId: "verify", purpose: "plugin_background",
+        subagentDepth: 1, inheritedToolScope: "chat", allowedToolNames: [readPage], capabilityToolCeiling: [readPage], signal: AbortSignal.timeout(15000) });
+    assert.equal(extracted.status, "completed", extracted.error);
+    assert.equal(extracted.result.content[0].text, "提取成功");
+    simulateExtraction = false;
     const gallery = await complete("plugin__search__read_webpage", { action: "start", requestKey: "gallery", input: { url: native.images[0].sourceUrl, includeImages: true } });
     assert.equal(gallery.links[0].url, "https://example.org/works/detail");
     const candidate = gallery.images[0];

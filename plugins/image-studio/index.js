@@ -8,7 +8,8 @@ function imageLimit(message) { return Object.assign(new Error(message), { code: 
 async function transferLimits(ctx) {
   if (!capacities.has(ctx)) capacities.set(ctx, Promise.resolve(ctx.api.getCapabilities?.()).then(value => {
     const host = value?.limits || {};
-    return { staticImageViews: value?.features?.staticImageViews === true, image: host.assetBytes || LIMIT.image, reference: Math.min(host.assetBytes || LIMIT.reference, host.attachmentInlineBytes || LIMIT.reference),
+    return { staticImageViews: value?.features?.staticImageViews === true, attachmentReferenceMatch: value?.features?.attachmentReferenceMatch === true,
+      image: host.assetBytes || LIMIT.image, reference: Math.min(host.assetBytes || LIMIT.reference, host.attachmentInlineBytes || LIMIT.reference),
       response: host.nativeModelResultBytes || LIMIT.response, body: host.httpBodyBytes || 2 * 1024 * 1024,
       modelBody: host.nativeModelInputBytes || 2 * 1024 * 1024, original: host.assetBytes || 10 * 1024 * 1024 };
   }));
@@ -290,29 +291,76 @@ async function readAssetReference(ctx, own, limits) {
   }
   return { data: join64(chunks), mimeType: info.mimeType };
 }
+const sourceMessage = ctx => ctx.principal?.messageId || ctx.principal?.primaryMessageId;
+function referenceSource(ctx, ref, limits) {
+  if (!ref || [ref.assetRef, ref.messageId, ref.url].filter(Boolean).length !== 1)
+    throw publicError("每张参考图只填一种来源：聊天消息编号、插件图片地址或画图插件的图片引用。");
+  const address = ref.assetRef || ref.url;
+  if (typeof address === "string" && /^openbot-asset:\/\/[^/]+\/images\/[^/]+$/.test(address)) {
+    const messageId = sourceMessage(ctx);
+    if (!messageId || !limits.attachmentReferenceMatch)
+      throw publicError("聊天图片请用原消息的 messageId 和从 0 开始的图片序号 index。");
+    return { messageId, index: ref.index, expectedAssetRef: address };
+  }
+  if (ref.messageId) {
+    if (/^openbot-asset:/.test(ref.messageId)) throw publicError("messageId 需要填写图片所在的聊天消息编号。");
+    return { messageId: string(ref.messageId, 300, "消息编号"), index: ref.index ?? 0 };
+  }
+  if (ref.index !== undefined) throw publicError("图片序号 index 只用于聊天消息。");
+  if (/^openbot-asset:\/\/plugin-media\/[a-f0-9]{64}\/image$/.test(address)) return { url: address };
+  if (/^pa_[a-f0-9]{64}$/.test(address)) return { assetRef: address };
+  throw publicError("参考图来源无效。聊天图片请填 messageId 和 index，插件图片请填已发布的完整 url。");
+}
+// The model may retry with a new tool call and a rewritten prompt. Track only
+// unresolved counts per source message, never attachment bytes or addresses.
+const RETRY_KEY = "references.pending.v1";
+async function requiredReferences(ctx, input) {
+  const messageId = sourceMessage(ctx);
+  if (!messageId && !ctx.requestId) return references(ctx, input);
+  const key = JSON.stringify([ctx.principal?.senderId, messageId || null, messageId ? null : ctx.requestId]);
+  const count = input.references?.length || 0;
+  const pending = (await ctx.api.getState(RETRY_KEY))?.find(row => row.key === key);
+  if (pending && count < pending.count)
+    throw publicError(`上次未能读取参考图。请保留全部 ${pending.count} 张参考图再试。`);
+  let images;
+  try {
+    images = await references(ctx, input);
+  } finally {
+    if (count && count <= LIMIT.references && (!images || images.available === false) && !ctx.signal?.aborted) {
+      await ctx.api.updateState(RETRY_KEY, (rows = []) => [
+        { key, count: Math.max(count, rows.find(row => row.key === key)?.count || 0), attempt: ctx.message?.id },
+        ...rows.filter(row => row.key !== key).slice(0, 31),
+      ]);
+    }
+  }
+  if (pending && images.available !== false)
+    await ctx.api.updateState(RETRY_KEY, rows => rows.filter(row => row.key !== key || row.attempt !== pending.attempt));
+  return images;
+}
 async function references(ctx, input) {
   const refs = input.references === undefined ? [] : input.references, limits = await transferLimits(ctx);
   if (!Array.isArray(refs)) throw Error("参考图列表格式无效");
   if (refs.length > LIMIT.references) throw imageLimit(`每次最多使用 ${LIMIT.references} 张聊天参考图`);
   const images = [], sheets = [];
   let remaining = Math.max(limits.body, limits.modelBody);
-  for (const ref of refs) {
+  for (const ref of refs.map(item => referenceSource(ctx, item, limits))) {
     check(ctx); let picture;
-    if (!ref || [ref.assetRef, ref.messageId, ref.url].filter(Boolean).length !== 1) throw Error("参考图须指定消息编号或工具返回的图片地址");
     if (ref.assetRef || ref.url) {
       const own = ref.url ? (await ctx.api.assets({ action: "fromPublished", url: string(ref.url, 1000, "图片地址") })).ref
         : string(ref.assetRef, 500, "图片引用");
       picture = limits.staticImageViews ? await ctx.api.assets({ action: "imageViews", ref: own })
         : await readAssetReference(ctx, own, limits);
-    } else if (ref.messageId && !ref.assetRef) {
-      picture = await ctx.api.readMessageAttachment({ messageId: string(ref.messageId, 300, "消息编号"), index: ref.index || 0, maxBytes: limits.reference, kind: "image", ...(limits.staticImageViews ? { view: "staticImages" } : {}) }).catch(error => {
+    } else {
+      picture = await ctx.api.readMessageAttachment({ ...ref, maxBytes: limits.reference, kind: "image", ...(limits.staticImageViews ? { view: "staticImages" } : {}) }).catch(error => {
         ctx.signal?.throwIfAborted();
+        if (error?.code === "ATTACHMENT_REFERENCE_MISMATCH")
+          throw publicError("参考图与请求消息不匹配。请用图片所在消息的 messageId 和 index 重试，保留全部参考图。");
         if (error?.code === "ATTACHMENT_FILE_MISSING" || error?.message === "附件文件不可用")
           return { available: false, reason: "not_retained" };
         throw error;
       });
       if (picture.available === false) return picture;
-    } else throw Error("参考图须指定消息编号或图片引用中的一种");
+    }
     const views = limits.staticImageViews ? picture.images : [picture];
     if (!Array.isArray(views) || views.length < 1 || views.length > 2 ||
       (limits.staticImageViews && !["original", "firstFrame"].includes(views[0]?.view)) ||
@@ -625,7 +673,7 @@ async function drawImage(ctx, mode) {
   if (input.selfieView !== undefined && (mode !== "selfie" || !SELFIE_VIEWS.includes(input.selfieView))) throw Error("请选择有效的角色视角");
   let prompt = string(input.prompt, LIMIT.prompt, "画图要求");
   const settings = options(input, config), snapshot = mode === "selfie" ? await readSelfieSnapshot(ctx, input.selfieView || "front") : null;
-  const reference = await references(ctx, input);
+  const reference = await requiredReferences(ctx, input);
   if (reference.available === false) return { skipped: true, reason: reference.reason };
   if (snapshot) {
     const roles = [];

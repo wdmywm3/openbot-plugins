@@ -446,7 +446,7 @@ function rejectionDetails(payload) {
     try { payload = JSON.parse(payload); } catch { return {}; }
   }
   const error = payload?.error ?? payload;
-  const code = error?.code ?? error?.status;
+  const code = error?.error_code ?? error?.code ?? error?.status;
   const param = error?.param;
   const details = {};
   if (Number.isSafeInteger(code) || typeof code === "string" && /^[a-z][a-z0-9_]{0,99}$/i.test(code)) details.upstreamCode = code;
@@ -502,8 +502,14 @@ async function anySearch(ctx) {
   return async (name, args) => {
     const current = id++;
     const response = await request(ctx, ANYSEARCH, { method: "POST", headers, body: { jsonrpc: "2.0", id: current, method: "tools/call", params: { name, arguments: args } } });
-    const result = rpcPayload(response, current, "调用工具");
-    if (result?.isError) throw rpcFailure("调用工具", result.structuredContent);
+    const operation = { search: "搜索网页", batch_search: "批量搜索", extract: "提取网页正文", get_sub_domains: "查询子领域" }[name];
+    const result = rpcPayload(response, current, operation);
+    if (result?.isError) {
+      // MCP may return only a text block. Never echo arbitrary provider text.
+      const firstLine = Array.isArray(result.content) && result.content.find(item => item?.type === "text")?.text;
+      const extractFailed = name === "extract" && typeof firstLine === "string" && /^extract_failed(?:\r?\n|$)/.test(firstLine);
+      throw rpcFailure(operation, result.structuredContent ?? (extractFailed ? { code: "extract_failed" } : undefined));
+    }
     if (!result || !Array.isArray(result.content)) throw new Error("AnySearch 返回格式无效");
     return { provider: "anysearch", content: result.content.filter(part => part.type === "text").map(part => ({ type: "text", text: clip(part.text, 50000) })), ...(result.structuredContent ? { data: result.structuredContent } : {}) };
   };

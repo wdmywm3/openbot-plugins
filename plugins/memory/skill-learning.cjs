@@ -1,6 +1,6 @@
 "use strict";
 const { get, put, state } = require("./unified-state.cjs");
-const { openSkills, versionRef } = require("./skill-store.cjs");
+const { openSkills, register } = require("./skill-store.cjs");
 const { sensitive, statement, ref, material, markDirect, collect, present } = require("./skill-material.cjs");
 const { signals, unchanged } = require("./skill-memory.cjs");
 const { parseResult, DreamOutputError } = require("./lib/features/channels/channel-dream-analysis.cjs");
@@ -196,9 +196,7 @@ async function run(ctx, storage, scope) {
     if (result?.draft) {
       beforeStage("commit");
       const { draft, row, refs } = result;
-      const issued = await ctx.api.registerLearnedSkill({ name: draft.name, description: draft.description,
-        revision: (row?.version || 0) + 1, content: draft.content, sources: refs.map(versionRef) });
-      draft.receipt = issued.receipt;
+      result.draft = await register(ctx, draft, row, refs);
     }
     if ((await openSkills(ctx, storage, scope))?.space !== store.space) return;
     beforeStage("commit");
@@ -217,7 +215,8 @@ async function run(ctx, storage, scope) {
       }
       put(storage, key, next);
     });
-    return { action: result?.action, pending: next.pending };
+    return { action: result?.action, pending: next.pending,
+      ...(result?.draft ? { published: { name: result.draft.name, revision: (result.row?.version || 0) + 1 } } : {}) };
   } catch (error) {
     const canceled = ctx.signal.aborted || error.code === "SKILL_PAUSED";
     const failed = { read:"读取学习资料失败", discover:"比较任务失败", author:"编写技能失败", review:"复核技能失败", commit:"保存学习结果失败" };
@@ -237,4 +236,4 @@ async function run(ctx, storage, scope) {
     return { failed: !canceled, pending: !canceled && (attempts < 3 || invalid && !!batch?.next.pending) };
   }
 }
-module.exports = { run, material, select, compile };
+module.exports = { run, material, select, compile, safe, portable };

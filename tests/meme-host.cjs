@@ -32,6 +32,7 @@ function startMemeEngine(root) {
 }
 async function main() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "openbot-meme-plugin-")); let runtime, retrieval, textEngine;
+  const pluginData = createPluginDataStore({ rootFor: () => path.join(root, "data") });
   try {
     const loaded = readPluginPackage(path.join(__dirname, "../plugins/meme-library"));
     const plugin = { ...loaded.manifest, id: "meme-library", enabled: true, runtimeEnabled: true, type: "js-plugin", basePath: loaded.basePath || path.join(__dirname, "../plugins/meme-library"),
@@ -50,11 +51,15 @@ async function main() {
     const bytes = await hostRequire("sharp")({ create: { width: 32, height: 32, channels: 3, background: "blue" } }).png().toBuffer();
     const asset = media.put(actor, bytes, { mimeType: "image/png", name: "fixture.png" });
     const state = new Map(), vectors = Array(768).fill(0); vectors[0] = 1;
-    let generated = 0, engineAvailable = true, useTextEngine = false, slowEmbedding = false;
+    let generated = 0, engineAvailable = true, useTextEngine = false, slowEmbedding;
     const models = createSharedModels({ root, providers: { "embeddinggemma-2": { ...MODELS[0],
       ready: () => engineAvailable,
       async install() { if (!engineAvailable) throw Error("model unavailable"); },
-      create: () => createLocalEmbeddingIndex(root, { embed: async () => { if (slowEmbedding) await wait(3000); if (!engineAvailable) throw Error("model unavailable"); return vectors; } }),
+      create: () => createLocalEmbeddingIndex(root, { embed: async () => {
+        if (slowEmbedding) { slowEmbedding.used = true; await slowEmbedding.promise; }
+        if (!engineAvailable) throw Error("model unavailable");
+        return vectors;
+      } }),
     } } });
     retrieval = { models, vectors: createVectorCollections({ root, models }) };
     const picker = { release: null };
@@ -66,7 +71,7 @@ async function main() {
       getPluginState: (_channel, _plugin, scope, scopeId, key) => state.get(JSON.stringify([scope, scopeId, key])),
       setPluginState: (_channel, _plugin, scope, scopeId, key, value) => state.set(JSON.stringify([scope, scopeId, key]), value),
       pluginStateScopeId: (_channel, scope, msg) => scope === "chat" ? msg.chatId : "shared", isNapCatOneBotChannel: () => true,
-      pluginData: createPluginDataStore({ rootFor: () => path.join(root, "data") }),
+      pluginData: pluginData.background,
       generatePluginModel: async ({ request }) => { generated++; assert(request.attachments[0].mimeType === "image/jpeg" || request.attachments[0].assetRef); return { text: JSON.stringify({ caption: "蓝色方块", meaning: "冷静", tags: ["冷静"] }), modelId: "vision" }; },
       pluginTools: { call: async args => {
         const input = args.input.arguments;
@@ -197,7 +202,7 @@ async function main() {
     const ack = turn.submit(args); assert.equal(ack.ok, true); assert.equal(turn.submit(args), ack);
     await outbound.drain();
     assert.equal(hookInputs.length, 1); assert(hookInputs[0].content.includes(short));
-    assert.equal(delivered.map(row => row.text || "").join(""), "先冷静一下。然后再说。");
+    assert.deepEqual(delivered.map(row => row.text), ["先冷静一下", "然后再说"], "segmented delivery removes the final period of each part");
     assert(!JSON.stringify(delivered).includes(url), "image cannot escape filtering as a later pure segment");
     const pureTurn = outbound.createTurn({ sessionId: "session", requestId: "turn", principal: context.channelPrincipal, agent: {} });
     assert.equal(pureTurn.submit({ requestKey: "pure", messageIds: ["source"], content: `<image src="${short}"/>` }).ok, true);
@@ -261,6 +266,7 @@ async function main() {
       assert.equal(rebuildState.progress?.completed, 107, "reindexing visits every role and ordinary sticker");
       assert.equal(page.total, 105, "reindexing a large library retains all role stickers");
       assert(maxGap < 500, `role indexing blocked the host for ${maxGap} ms`);
+      console.log("Role synchronization and indexing: maximum timer gap " + maxGap + " ms");
     } finally { clearInterval(heartbeat); }
 
     // Exercise a multi-megabyte image through the real plugin worker, background
@@ -293,11 +299,14 @@ async function main() {
       if (pending.jobs.every(job => !["queued", "running"].includes(job.status))) break;
       await wait(20);
     }
-    slowEmbedding = true;
-    const slowStart = Date.now(), fallback = await waitTool({ action: "search", query: "测试慢查询回退" });
-    assert.equal(fallback.retrieval, "bm25", "slow semantic lookup falls back to keyword retrieval");
-    assert(Date.now() - slowStart < 2800, "interactive search does not wait for a slow embedding");
-    slowEmbedding = false;
+    // Keep the provider blocked beyond the plugin's own lookup deadline.
+    // A successful search here must come from the fallback, never the provider.
+    slowEmbedding = Promise.withResolvers();
+    try {
+      const fallback = await waitTool({ action: "search", query: "测试慢查询回退" });
+      assert.equal(slowEmbedding.used, true);
+      assert.equal(fallback.retrieval, "bm25", "slow semantic lookup falls back to keyword retrieval");
+    } finally { slowEmbedding.resolve(); slowEmbedding = null; }
     const producerActor = { channelId: channel.id, pluginId: producer.id, chatId: context.channelPrincipal.chatId };
     const gif = Buffer.from("R0lGODlhAgABAIEAAExpcQD/AP8AAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQFCgAAACwAAAAAAgABAAACAlQKACH5BAUPAAAALAAAAAACAAEAgUxpcf//AAAA/wAAAAICVAoAOw==", "base64");
     const original = await media.background.put(producerActor, gif, { mimeType: "image/gif", name: "自制动图" });
@@ -348,6 +357,7 @@ async function main() {
   } finally {
     textEngine?.close();
     await runtime?.pauseForDataSnapshot(); shutdownPluginWorkers();
+    await pluginData.pauseBackground();
     await retrieval?.models.pause(); await retrieval?.vectors.pause();
     assert.equal(path.dirname(path.resolve(root)), path.resolve(os.tmpdir())); assert(path.basename(root).startsWith("openbot-meme-plugin-"));
     fs.rmSync(root, { recursive: true, force: true });

@@ -23,7 +23,9 @@ function renderResearch(log,append=false){
  for(const event of log?.items||[]){
    const row=document.createElement('div'),title=document.createElement('p');
    const stage={select:'选题',search:'普通搜索',deep:'深入查证'}[event.stage];
-   title.textContent=[new Date(event.at).toLocaleString(),stage,researchStates[event.status],gaps[event.gap],event.expires<=Date.now()?'已过期':''].filter(Boolean).join(' · ');
+   const changes=[event.skills&&event.skills+' 项技能',event.memories&&event.memories+' 条记忆'].filter(Boolean).join('、');
+   const result=changes?'已修订 '+changes:event.stage==='edit'&&event.status==='error'?'修订失败':researchStates[event.status];
+   title.textContent=[new Date(event.at).toLocaleString(),stage,result,gaps[event.gap],event.expires<=Date.now()?'公开背景已过期':''].filter(Boolean).join(' · ');
    row.append(title);
    for(const value of [event.topic,event.question,event.finding,event.message,event.code].filter(Boolean)){
      const line=document.createElement('div');line.textContent=value;row.append(line);

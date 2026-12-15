@@ -19,7 +19,11 @@ const client = new Client({ name: "memewiki-test", version: "1" }, { capabilitie
 let runtime;
 async function main() {
   assert.equal(pkg.manifest.id, "memewiki");
-  const files = fs.readdirSync(source, { recursive: true }).filter(f => fs.statSync(path.join(source, f)).isFile()).map(f => {
+  // Match candidate preparation. Imports may create Python caches in the
+  // working directory, but they are not part of the package under test.
+  const files = fs.readdirSync(source, { recursive: true }).filter(f =>
+    !f.split(path.sep).includes("__pycache__") && !/\.py[co]$/i.test(f) && fs.statSync(path.join(source, f)).isFile()
+  ).map(f => {
     const bytes = fs.readFileSync(path.join(source, f));
     return { path: f.replaceAll("\\", "/"), size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") };
   });

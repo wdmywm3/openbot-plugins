@@ -1,4 +1,5 @@
 "use strict";
+const { createHash } = require("node:crypto");
 // Interpretation belongs to Plus; the host source stream preserves all events.
 const message = item => !item.deleted && !item.routeBlocked && !item.memoryExcluded && !!item.content?.trim()
   && (!item.event?.type || item.event.type === "message");
@@ -21,4 +22,14 @@ function localKnowledge(item, home) {
     && !item.profileInfo && !/profile|preference|relationship|identity|boundary/i.test(item.category || "")
     && !/personal|boundary|profile/i.test(item.subtype || "");
 }
-module.exports = { localKnowledge, admit, factsAllowed, delivered, human };
+// A public explanation isn't another event or a new statement by the speaker.
+// Only remove our own exact insertion, never prose from a later manual edit.
+function originalContent(item) {
+  const text = item.content, mark = item.attributes?.researchEdit;
+  if (!mark || !Number.isSafeInteger(mark.start) || mark.start < 2 || !Number.isSafeInteger(mark.length)
+    || mark.length < 3 || mark.length > 74 || !text || item.nextOffset != null
+    || text[mark.start] !== "（" || text[mark.start + mark.length - 1] !== "）"
+    || createHash("sha256").update(text).digest("hex") !== mark.digest) return text;
+  return text.slice(0, mark.start) + text.slice(mark.start + mark.length);
+}
+module.exports = { localKnowledge, admit, factsAllowed, delivered, human, originalContent };
