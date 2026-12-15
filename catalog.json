@@ -890,7 +890,7 @@
     {
       "id": "memory",
       "name": "记忆 Plus",
-      "version": "2.9.0",
+      "version": "2.10.0",
       "description": "为统一记忆提供自动召回、人物画像、主题知识、常驻记忆、技能学习和公开资料查证。",
       "category": "assistant",
       "main": "index.js",
@@ -927,7 +927,7 @@
           "请先安装 OpenBot 0.2.7 或支持技能学习和只读查证的兼容版本。",
           "查证公开资料需要在当前聊天启用并授权搜索插件。"
         ],
-        "changelog": "新学或修订技能时优先查证公开资料。经过复核，稳定且无冲突的判断依据可以写入技能和记忆。查证记录显示修订结果。",
+        "changelog": "很少用却难以重新获得的事实可以长期保留。按对象、属性和适用条件优先找回，明确变化时更新原记录，临时情况不覆盖常态。",
         "components": [
           "hooks",
           "tools",
@@ -936,12 +936,12 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "c309d7ade9a9e3a55ea2d5d14406bf4bd804b21a",
+      "ref": "2e734ad0f4974acdd418cb2d3af0958cc8ae25a8",
       "files": [
         {
           "path": "README.md",
-          "size": 18618,
-          "sha256": "9a6f3daea4891aadd164b564ef4d3bf1c6acfd180baea50c094174d12d27e063"
+          "size": 19333,
+          "sha256": "cb0d33d168c24a311b2e96d64ac65badee422d83c634e3a32657a747a7cdfb60"
         },
         {
           "path": "followup-runtime.cjs",
@@ -1005,8 +1005,8 @@
         },
         {
           "path": "lib/features/channels/channel-dream-analysis.cjs",
-          "size": 15153,
-          "sha256": "c770e5eae7a7226297f2e0439ba9f0d3544ffdca52fd48a4ba5f6b38ba579d8a"
+          "size": 15202,
+          "sha256": "2644fed9d4f9da2b1c32e4f8621f252cf740848859e556013fcecb3d11b37347"
         },
         {
           "path": "lib/features/channels/channel-dream-coordinator.cjs",
@@ -1080,8 +1080,8 @@
         },
         {
           "path": "lib/features/channels/channel-recall-input.cjs",
-          "size": 10430,
-          "sha256": "021a9797d257b83c2fa435e1deb15dd4ed07d16d91dbc841f2b4f0c2cf4776e9"
+          "size": 10434,
+          "sha256": "1b59fabdb26e5cc4bb2dc64d88899510c55ee2da88fb60c3b7a7a257d863e97d"
         },
         {
           "path": "lib/llm/compact-boundary.cjs",
@@ -1100,18 +1100,18 @@
         },
         {
           "path": "package-lock.json",
-          "size": 1241,
-          "sha256": "9d2716ecacae6ac9a5156f326561e5fa1690c6002f1fc134acda5a4256ecb1b3"
+          "size": 1243,
+          "sha256": "dc344b9559e871fce5e0312e782457be9e7f2bd062c4d804ee51dcda6de17890"
         },
         {
           "path": "package.json",
-          "size": 166,
-          "sha256": "33a69b338ca3ba95774fac063d7236882accba68d741dbdb6fa1d55a7d16ea11"
+          "size": 167,
+          "sha256": "47d9a62c7f11318756821ba087b9f382b4001baf4e19f0996f742d709a30fb8e"
         },
         {
           "path": "plugin.json",
-          "size": 17567,
-          "sha256": "f2a877f8ff39e40f7d299b12df6285df3aa620b54754eafac4d95513522c8080"
+          "size": 17577,
+          "sha256": "4dc6045644f35bd05f4f04b2b7dd58043d65a5970fc426139d6d0ef0c68b166c"
         },
         {
           "path": "process.cjs",
@@ -1185,8 +1185,8 @@
         },
         {
           "path": "skills/memory/SKILL.md",
-          "size": 8683,
-          "sha256": "a27d7d548e1961ffe1fe19b0fa05930fcf6f22652c58c2e287c5053972d5805f"
+          "size": 8648,
+          "sha256": "6a55ab7c4bc029511f613c35f66758ab2cedb5cf385bf709639edb29cc53c0c6"
         },
         {
           "path": "source-retrieval.cjs",
@@ -1200,8 +1200,8 @@
         },
         {
           "path": "storage.cjs",
-          "size": 4521,
-          "sha256": "8370448354fb17ff7fd5955fcbb89d00ce53c15db7bbcdbddf50962f3371d03c"
+          "size": 4833,
+          "sha256": "2a4d05d8226df97cbfb49d7d113873d60e855eca61833af695ef7daf1249d172"
         },
         {
           "path": "ui/app.js",
@@ -1235,13 +1235,13 @@
         },
         {
           "path": "unified-candidates.cjs",
-          "size": 7262,
-          "sha256": "264464c8a34c697220e75940697f2d670c1799274ef4947fd9c9bd0d1f73dd6f"
+          "size": 7567,
+          "sha256": "2809937d60060e1f5fdf217d8c9cd5ec762e9b190875d8904ab48befd3c0541b"
         },
         {
           "path": "unified-catalog-cache.cjs",
-          "size": 3179,
-          "sha256": "4b8ea864109b485c4ffdcba1c0206963bf45ae84040cb0edf3363f2ed432bf75"
+          "size": 3322,
+          "sha256": "9d853db7b2509ffa5386c50c7d869daffb6e928af366fd8bd12f1151edc9110a"
         },
         {
           "path": "unified-checkpoints.cjs",
@@ -1250,18 +1250,18 @@
         },
         {
           "path": "unified-dream-prompts.cjs",
-          "size": 6594,
-          "sha256": "7c2bd584b82a7c31cfc3c91c2bf2830111d0f833b63223897962b11c05a542ff"
+          "size": 6637,
+          "sha256": "14048f82caf9b805da885e59fb1e8df254aa208bc5fbb8b117e853a5558ac87b"
         },
         {
           "path": "unified-dream.cjs",
-          "size": 23735,
-          "sha256": "d5533628a7130fd32196a216de032325f2861474fe9aaaae41bca7ae5791b3dc"
+          "size": 24910,
+          "sha256": "543f218af631ee9528b5e81be625e5e3a6ba1dc79b2883d051974773985e778c"
         },
         {
           "path": "unified-existing.cjs",
-          "size": 6462,
-          "sha256": "f897f3687e49f46453ab36f48ad8e1bc8889190199e8e91605d7dc1379876368"
+          "size": 6836,
+          "sha256": "f5022ca9902e5790d86df0a68feaaeca84142a3c53009945094d9106b88ee6f7"
         },
         {
           "path": "unified-experience.cjs",
@@ -1280,8 +1280,8 @@
         },
         {
           "path": "unified-fork-organizer.cjs",
-          "size": 19999,
-          "sha256": "ae4b01b8a4cab3f57955d5d376c8c4885eb7bca00dfde638c61849a25e88cfad"
+          "size": 20043,
+          "sha256": "6a81231c6dd9dab8c01ed64ae5266123027b7cfbc916dcd8a37d930c51a1b68f"
         },
         {
           "path": "unified-fork-retries.cjs",
@@ -1294,14 +1294,19 @@
           "sha256": "bcf22f377980e55f895de817a35aa7beeb6326e0a335b7db93ac9742a4365086"
         },
         {
+          "path": "unified-lookup-index.cjs",
+          "size": 5514,
+          "sha256": "dbcb972b1794e71f9e4c9bf4a658c3fea1f2d3f31319e7ad687dda7cee8d9cad"
+        },
+        {
           "path": "unified-maintenance.cjs",
-          "size": 18352,
-          "sha256": "424e44d9a594020c3ddf054a50566404e92ff27d3481a758f47be5dcb53597db"
+          "size": 18388,
+          "sha256": "b18a20e818b0b2c3966bd845105b691535e35329a3f78058fa93d6e7b5e7e5ac"
         },
         {
           "path": "unified-material-policy.cjs",
-          "size": 2211,
-          "sha256": "47f733beccc9424dcf949d3f0c6187e9e80458f6902bbcbb3d55ddb206f8db52"
+          "size": 2270,
+          "sha256": "d856b4d97a339aea7ba32e9257b7f3ab4037965d545d575f33b03466910a71e8"
         },
         {
           "path": "unified-memes.cjs",
@@ -1314,14 +1319,19 @@
           "sha256": "e0e1496a45a87e95ca62c19fa99765e9a36fd318547a4aeb38e563fbd6718c5d"
         },
         {
+          "path": "unified-on-demand.cjs",
+          "size": 9261,
+          "sha256": "9792f4283f483d22c1985873e9644b697f8df01e614d564667bad01250c9dff3"
+        },
+        {
           "path": "unified-operation-checks.cjs",
           "size": 2428,
           "sha256": "a4dd2ca671459f5195fba47287c2cfc3c2a5d32270e582250fbcd2a5a833e125"
         },
         {
           "path": "unified-organizer.cjs",
-          "size": 19004,
-          "sha256": "72bf12551648bcbb3b05fed958eb5c0867d3cc0e474ae8f4447160b050ddb99a"
+          "size": 18966,
+          "sha256": "e6b291097a2a0ea7ddfdf3ed1b02c62cf29a0589c61b51305b18e57e115b9a89"
         },
         {
           "path": "unified-peer.cjs",
@@ -1345,13 +1355,13 @@
         },
         {
           "path": "unified-retention.cjs",
-          "size": 8246,
-          "sha256": "ab2cb158ed8902957e248c451b0d1e654519b4cde7235760e291af04526870a5"
+          "size": 8767,
+          "sha256": "3c8bd002cebcb5708436ea9639d3a131d9de2ce93adf8a8c968944fcb132b7a7"
         },
         {
           "path": "unified-retrieval.cjs",
-          "size": 11982,
-          "sha256": "a899b157400513abd3db926f6a56b2b041fb9aa1aabe1e57f631a69a85999464"
+          "size": 13768,
+          "sha256": "296ccd45af6671c950851eb356a99a594a7fc1b231685c89870a3056840b3607"
         },
         {
           "path": "unified-review-policy.cjs",
@@ -1365,8 +1375,8 @@
         },
         {
           "path": "unified-runtime.cjs",
-          "size": 46276,
-          "sha256": "b3ff3fadca63f9583dc2a2af9a0dbdf1f0bf03facfb4023377d83653bcdbf90e"
+          "size": 50357,
+          "sha256": "772fa5d4ce9314fc61bd1643dad6767ff05e3ad775adeb13c8e00da01458a3d2"
         },
         {
           "path": "unified-scheduling.cjs",
@@ -1375,8 +1385,8 @@
         },
         {
           "path": "unified-startup-memory.cjs",
-          "size": 8779,
-          "sha256": "bbe7ef00cbcea069cccaf27e92f55a00bdb772a6460ea498d21ccee236f50ae9"
+          "size": 8838,
+          "sha256": "b07a62fe6507c303ece5f65bacc6f748157d9ac42b96789300d07310e827484f"
         },
         {
           "path": "unified-state.cjs",
@@ -1390,8 +1400,8 @@
         },
         {
           "path": "utterance-recall.cjs",
-          "size": 6468,
-          "sha256": "a29d0dbaad464487abd2acbad6fb597fff9e6841373f6dbf98773a7eec7d5fa3"
+          "size": 6747,
+          "sha256": "752477954696bd5bde48fb83f4712775c5041b5bdf7eae2683673e75af0c9128"
         }
       ]
     },
