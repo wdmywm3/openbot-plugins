@@ -1844,6 +1844,17 @@
         "sha256": "e796beab2de3ef54ea41fb981f16501c5a2c88652318895776e95a4f71738b1e"
       },
       "referenceCount": 3
+    },
+    {
+      "id": "feishu-assistant",
+      "version": "1.1.1",
+      "name": "七喜",
+      "description": "沉稳、细心、办事主动的 AI 工作助理。私聊里帮你理清思路、拿出成品，群聊里跟进交办、补足关键信息。闲聊时也能自然接话。",
+      "author": "OpenBot",
+      "file": "personas/feishu-assistant.openbot-persona.json",
+      "size": 4028,
+      "sha256": "a89952fa85b69594469cc439f877d945ddff0ed1fa5b049e37fb64014d72faa9",
+      "ref": "4fd9a058c6e6fcfd6b2a2284a9db61a1620c0e7c"
     }
   ]
 }
