@@ -43,7 +43,7 @@ function related(cases, text) {
     .reverse().sort((a,b) => b.hits - a.hits);
   const refs = [];
   for (const {entry,hits} of ranked) {
-    if (!hits && refs.length) break;
+    if (!hits) break;
     if (refs.length + entry.refs.length <= 16) refs.push(...entry.refs);
   }
   return refs;
@@ -85,7 +85,7 @@ async function markDirect(ctx, scope, head, receipts, home, isNewSource) {
   }
 }
 
-async function collect(ctx, scope, previous, start, store) {
+async function collect(ctx, scope, previous, start, store, eligible) {
   const owner = store.group ? null : scope.chatId.split(":private:")[1], after = Math.max(previous.after || 0, start);
   const page = await ctx.api.sources({ action: "changes", chatId: scope.chatId, after, limit: 24 });
   const recent = new Map(page.items.map(row => [row.id, row]));
@@ -100,7 +100,6 @@ async function collect(ctx, scope, previous, start, store) {
   const cases = (previous.cases || []).filter(entry => entry.refs.every(row => row.seq > start && !recent.has(row.id)));
   const tail = new Map((previous.tail || []).filter(row => row.seq > start && row.seq <= after && !recent.has(row.id))
     .map(row => [row.id, row]));
-  const old = [...related(cases, query + " " + hints.records.map(r => r.text.slice(0,160)).join(" ")), ...tail.values()];
   const items = new Map(), head = new Map(), receipts = [];
   const select = row => {
     if (!row || row.seq <= start) return;
@@ -122,27 +121,46 @@ async function collect(ctx, scope, previous, start, store) {
     const { item } = await ctx.api.sources({ action: "read", chatId: scope.chatId, ...versionRef(r), limit: 32000 });
     if (item?.id === r.id && item.version === r.version) select(item);
   };
-  const reads = new Map(old.map(row => [row.id, row]));
-  const hintRefs = new Map();
-  for (const note of hints.records) for (const r of note.sources) {
-    if (hintRefs.size < 16 && !recent.has(r.id) && !reads.has(r.id)) hintRefs.set(r.id, r);
-  }
-  for (const [id, r] of hintRefs) reads.set(id, r);
-  // Retain only the receipt pointer. Recheck the original long-term entry
-  // whenever a related explanation returns, even across different batches.
-  for (const row of old) {
-    const tool = row.emphasis;
-    if (tool && tool.seq > start && !recent.has(tool.id)) reads.set(tool.id, tool);
-  }
+  const reads = new Map();
   for (const row of recent.values()) {
     if (row.hasMore && !row.deleted && !row.memoryExcluded && !row.routeBlocked) reads.set(row.id, row);
     else select(row);
   }
-  for (let i = 0, refs = [...reads.values()]; i < refs.length; i += 4) {
-    ctx.signal.throwIfAborted();
-    await Promise.all(refs.slice(i, i + 4).map(read));
+  let hintCount = 0, loaded = 0;
+  async function load(refs, notes) {
+    for (const row of refs) {
+      if (!recent.has(row.id)) reads.set(row.id, row);
+      const tool = row.emphasis;
+      if (tool && tool.seq > start && !recent.has(tool.id)) reads.set(tool.id, tool);
+    }
+    for (const note of notes) for (const r of note.sources) {
+      if (hintCount < 16 && !recent.has(r.id) && !reads.has(r.id)) {
+        hintCount++; reads.set(r.id, r);
+      }
+    }
+    const pending = [...reads.values()].slice(loaded);
+    loaded = reads.size;
+    for (let i = 0; i < pending.length; i += 4) {
+      ctx.signal.throwIfAborted();
+      await Promise.all(pending.slice(i, i + 4).map(read));
+    }
+    await markDirect(ctx, scope, head, receipts.splice(0), hints.home, isNewSource);
   }
-  await markDirect(ctx, scope, head, receipts, hints.home, isNewSource);
+  // Only this page, its rolling tail and newly saved teachings can open a
+  // learning task. An old example must never supply its own triggering reply.
+  const freshNotes = hints.records.filter(r => r.fresh);
+  await load(tail.values(), freshNotes);
+  if (freshNotes.length) memory.link(freshNotes, head);
+  const local = row => isNewSource(row) || tail.get(row.id)?.seq === row.seq;
+  const initial = [...head.values()].sort((a,b) => a.seq - b.seq);
+  const next = { ...hints.next, after: through, pending: page.nextCursor != null || hints.pending,
+    cases, tail: initial.filter(local).slice(-12).map(ref) };
+  const evidence = initial.filter(row => local(row) || row.fresh && row.teaching);
+  if (!eligible(evidence)) return { next };
+
+  const topic = evidence.filter(statement).sort((a,b) => +b.fresh - +a.fresh).map(r => r.text.slice(0,240)).join(" ");
+  await load(related(cases, topic), hints.records);
+  next.cases = cases.filter(entry => entry.refs.every(r => !reads.has(r.id) || head.has(r.id)));
   const ordered = [...head.values()].sort((a,b) => a.seq - b.seq);
   const speakers = new Map();
   for (const row of ordered) {
@@ -153,10 +171,7 @@ async function collect(ctx, scope, previous, start, store) {
     items.set(items.size + 1, row);
   }
   const { notes, pointers } = memory.link(hints.records, items);
-  return { items, notes, pointers, home: hints.home, next: { ...hints.next, after: through,
-    pending: page.nextCursor != null || hints.pending,
-    cases: cases.filter(entry => entry.refs.every(r => !reads.has(r.id) || head.has(r.id))),
-    tail: ordered.filter(row => isNewSource(row) || tail.get(row.id)?.seq === row.seq).slice(-12).map(ref) } };
+  return { items, notes, pointers, home: hints.home, next };
 }
 function present(items, width, focusExtra = 0) {
   return [...items].map(([n, row]) => {

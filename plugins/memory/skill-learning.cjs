@@ -115,15 +115,17 @@ function hasNewEvidence(rows, existing) {
         if (existing.some(skill => !skill.pinned && ["active", "idle", "paused"].includes(skill.status))) return true;
       } else if (firstRequest.has(row.speakerId) && firstRequest.get(row.speakerId) < delivery) return true;
     }
-    if (!firstRequest.has(row.speakerId)) firstRequest.set(row.speakerId, row.seq);
+    // In a group, a reply already followed by this member's feedback cannot
+    // turn their next unrelated message into another confirmation.
+    if (row.kind === "群成员" && !row.fresh && !correction.test(row.text) && firstRequest.get(row.speakerId) < delivery) {
+      firstRequest.set(row.speakerId, row.seq);
+    } else if (!firstRequest.has(row.speakerId)) firstRequest.set(row.speakerId, row.seq);
   }
   return false;
 }
 
-async function decide(ctx, store, items, beforeStage, notes) {
+async function decide(ctx, store, items, beforeStage, notes, existing) {
   const rows = [...items.values()];
-  const existing = store.list().filter(row => row.status !== "revoked");
-  if (!hasNewEvidence(rows, existing)) return;
   const ask = async (stage, data) => {
     ctx.signal.throwIfAborted();
     beforeStage(stage);
@@ -180,10 +182,11 @@ async function run(ctx, storage, scope) {
     stage = next;
   };
   try {
-    batch = await collect(ctx, scope, previous, start, store);
+    const existing = store.list().filter(row => row.status !== "revoked");
+    batch = await collect(ctx, scope, previous, start, store, rows => hasNewEvidence(rows, existing));
     if (!batch) return;
     const { items, next } = batch;
-    let result = await decide(ctx, store, items, beforeStage, batch.notes);
+    let result = items && await decide(ctx, store, items, beforeStage, batch.notes, existing);
     beforeStage("commit");
     if (result?.rules) {
       const fresh = new Map(result.refs.map(item => [item.id, { ...item, teaching: undefined }]));

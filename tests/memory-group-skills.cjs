@@ -157,6 +157,74 @@ async function checkSkillPages() {
   assert.equal(requests,2,"an earlier tool result cannot retrigger learning");
 }
 
+async function checkOldCaseTriggers() {
+  const chat = { ...scope, chatId:"onebot:group:old-case" };
+  save(storage,chat,{settingsOverride:{enabled:true}});
+  const reads = [], calls = [];
+  const local = {signal:ctx.signal,api:{
+    getCapabilities:async()=>({features:{learnedSkills:true},conversationBinding:{account:"cases",groupChatId:chat.chatId}}),
+    registerLearnedSkill:async()=>assert.fail("unexpected publish"),
+    sources:async input=>{
+      if(input.action==="read")reads.push(input.id);
+      return stream(chat,input);
+    },
+    generate:async ({prompt})=>{
+      const {records}=JSON.parse(prompt);
+      calls.push(records.map(r=>r.text));
+      return {text:{action:"skip",reason:"simple"}};
+    },
+  }};
+  const push=(id,who,content)=>{
+    sources.record(chat,{id,source:"chat",sender:{id:who},content,createdAt:Date.now(),
+      ...(who==="bot"?{direction:"out",networkStatus:"sent"}:{direction:"in"})});
+    const {version,seq}=sources.get(chat,id);
+    return {id,version,seq};
+  };
+  const goal="按版本统计工单", reply="已按版本去重";
+  const refs=[push("goal","a",goal),push("sent","bot",reply),push("confirmed","a","数量正确")];
+  const {signals}=require("../plugins/memory/skill-memory.cjs");
+  const key="plus:skills:"+(await openSkills(local,storage,chat)).space;
+  put(storage,key,{after:refs.at(-1).seq,cases:[{name:"count",words:signals(goal),refs}]});
+  for(let i=0;i<30;i++)push("chat-"+i,"a",i%2?"今天的天气":"工单还在排队");
+  assert.equal((await run(local,storage,chat)).pending,true);
+  assert.equal((await run(local,storage,chat)).pending,false);
+  assert.equal(calls.length,0,"a prior case cannot turn another comment into a confirmation");
+  assert(!reads.includes("goal"),"do not fetch old cases to decide whether learning is due");
+  assert.equal(get(storage,key).after,sources.head(chat).upper);
+  assert.equal(get(storage,key).cases.length,1);
+  for(let i=0;i<14;i++)push("unrelated-"+i,"b","风景拍摄");
+  await run(local,storage,chat);
+  push("ask-photo","b","调整照片曝光");
+  push("sent-photo","bot","完成");
+  push("check-photo","b","效果很好");
+  await run(local,storage,chat);
+  assert.equal(calls.length,1);
+  assert(!reads.includes("goal") && !calls[0].includes(reply),"an unrelated case stays out of discovery");
+  push("ask-count","c","请按版本统计本周工单");
+  push("sent-count","bot","按版本分组完成");
+  await run(local,storage,chat);
+  assert.equal(calls.length,1);
+  push("check-count","c","工单数量已确认");
+  await run(local,storage,chat);
+  assert.equal(calls.length,2);
+  assert(calls[1].includes(goal) && calls[1].includes(reply),"the next page can finish a related task");
+  push("next-topic","c","今天下雨");
+  await run(local,storage,chat);
+  assert.equal(calls.length,2,"a completed exchange in the tail cannot trigger another unrelated batch");
+
+  // Old source references can also arrive through memory search, independently of saved cases.
+  put(storage,key,{after:sources.head(chat).upper,memoryAfter:1,memoryIndex:[{id:"old",revision:1,words:signals(goal)}]});
+  local.api.memorySpace=async()=>({spaces:[{kind:"chat",ownerId:chat.chatId,id:"local"}]});
+  local.api.memory=async input=>input.action==="changes" ? {items:[],upper:1} :
+    {item:{id:"old",spaceId:"local",revision:1,kind:"experience",content:goal,status:"active",
+      sources:refs.map(r=>({...r,chatId:chat.chatId}))}};
+  reads.length=0;
+  push("new-comment","a","工单不在这里");
+  await run(local,storage,chat);
+  assert.equal(calls.length,2);
+  assert(!reads.includes("sent"),"a recalled memory cannot supply the triggering delivery");
+}
+
 function groupEvidenceChecks(){
   const speaker = (seq,speakerId)=>({id:"m"+seq,kind:"群成员",fresh:true,speakerId,seq,text:"已核对正确"});
   const items=new Map([[1,speaker(1,"one")],[2,{kind:"已送达",seq:2}],[3,speaker(3,"two")],
@@ -185,6 +253,7 @@ function groupEvidenceChecks(){
   try {
     groupEvidenceChecks();
     await checkSkillPages();
+    await checkOldCaseTriggers();
     save(storage,scope,{settingsOverride:{enabled:true}});
     for(let i=2;i<20;i++)add(i,"这是一条无关话题。");
     const first=await openSkills(ctx,storage,scope);
