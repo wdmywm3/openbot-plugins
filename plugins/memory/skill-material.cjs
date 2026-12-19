@@ -162,16 +162,11 @@ async function collect(ctx, scope, previous, start, store, eligible) {
   await load(related(cases, topic), hints.records);
   next.cases = cases.filter(entry => entry.refs.every(r => !reads.has(r.id) || head.has(r.id)));
   const ordered = [...head.values()].sort((a,b) => a.seq - b.seq);
-  const speakers = new Map();
   for (const row of ordered) {
-    if (store.group && row.speakerId) {
-      if (!speakers.has(row.speakerId)) speakers.set(row.speakerId, "成员" + (speakers.size + 1));
-      row.speaker = speakers.get(row.speakerId);
-    }
     items.set(items.size + 1, row);
   }
-  const { notes, pointers } = memory.link(hints.records, items);
-  return { items, notes, pointers, home: hints.home, next };
+  const { pointers } = memory.link(hints.records, items);
+  return { items, pointers, home: hints.home, next };
 }
 function present(items, width, focusExtra = 0) {
   return [...items].map(([n, row]) => {

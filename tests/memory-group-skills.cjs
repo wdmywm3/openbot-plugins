@@ -105,11 +105,16 @@ async function checkSkillPages() {
   push("reply","bot","已确认格式");
   const bystander = push("other","b","聊点别的");
   let changes = 0, requests = 0, expected = "核对完了，步骤正确";
+  const scanned = [];
   const records = [goal,bystander].map(({id,version})=>({id,version,chatId:chat.chatId}));
   const local = { ...ctx,api:{
     getCapabilities:async()=>({features:{learnedSkills:true},conversationBinding:{account:"backfill",groupChatId:chat.chatId}}),
     registerLearnedSkill:async()=>assert.fail("no skill should be published"),
-    sources:async input=>stream(chat,input),
+    sources:async input=>{
+      const value=stream(chat,input);
+      if (input.action==="changes") scanned.push(value.items.length);
+      return value;
+    },
     memorySpace:async()=>({spaces:[{kind:"chat",ownerId:chat.chatId,id:"local"}]}),
     memory:async input=>input.action==="changes" ? {items:changes++?[]:[{id:"note",spaceId:"local",revision:1}],upper:1}
       : {item:{id:"note",spaceId:"local",revision:1,kind:"fact",content:"导出步骤",status:"active",currentAvailable:true,sources:records}},
@@ -124,14 +129,12 @@ async function checkSkillPages() {
   const key="plus:skills:"+(await openSkills(local,storage,chat)).space;
   // Simulate a saved tail from a previous release with references ahead of the cursor.
   put(storage,key,{after:0,tail:[goal,bystander]});
-  for (let i=0;i<2;i++) {
-    assert.equal((await run(local,storage,chat)).pending,true);
-    const page=get(storage,key);
-    assert.equal(page.tail.length,12);
-    assert(page.tail.every(r=>r.seq<=page.after && r.id.startsWith("sent-")));
-    assert.equal(requests,0,"rereads cannot turn a page of delivery receipts into new tasks");
-  }
   assert.equal((await run(local,storage,chat)).pending,false);
+  assert.deepEqual(scanned,[24,24,3]);
+  const page=get(storage,key);
+  assert.equal(page.tail.length,12);
+  assert(page.tail.every(r=>r.seq<=page.after));
+  assert.equal(page.after,sources.head(chat).upper);
   assert.equal(requests,0,"a bystander did not confirm the original request");
   push("correction","a","结果不对");
   await run(local,storage,chat);
@@ -186,7 +189,6 @@ async function checkOldCaseTriggers() {
   const key="plus:skills:"+(await openSkills(local,storage,chat)).space;
   put(storage,key,{after:refs.at(-1).seq,cases:[{name:"count",words:signals(goal),refs}]});
   for(let i=0;i<30;i++)push("chat-"+i,"a",i%2?"今天的天气":"工单还在排队");
-  assert.equal((await run(local,storage,chat)).pending,true);
   assert.equal((await run(local,storage,chat)).pending,false);
   assert.equal(calls.length,0,"a prior case cannot turn another comment into a confirmation");
   assert(!reads.includes("goal"),"do not fetch old cases to decide whether learning is due");
@@ -225,6 +227,81 @@ async function checkOldCaseTriggers() {
   assert(!reads.includes("sent"),"a recalled memory cannot supply the triggering delivery");
 }
 
+async function checkBulkDiscovery(){
+  const chat={...scope,chatId:"onebot:group:night"};
+  save(storage,chat,{settingsOverride:{enabled:true}});
+  const addPages=(start,count)=>{
+    for(let i=start;i<start+count;i++) for(let j=0;j<24;j++){
+      const bot=j===1 || j===4 || j>=6;
+      sources.record(chat,{id:"night-"+i+"-"+j,source:"chat",createdAt:Date.now(),
+        sender:{id:bot?"bot":"reader-"+i},content:"第"+i+"批第"+j+"条"+(bot?"已经完成汇总并核对原始明细。":j%3?"已经核对过结果，完全正确。":"请按类别分类汇总并核对数量。"),
+        ...(bot?{direction:"out",networkStatus:"sent"}:{direction:"in"})});
+    }
+  };
+  addPages(0,30);
+  const seen=[], costs=[], registrations=[], reviews=[];
+  let author=0;
+  const local={signal:ctx.signal,api:{
+    getCapabilities:async()=>({features:{learnedSkills:true},conversationBinding:{account:"night",groupChatId:chat.chatId}}),
+    sources:async input=>stream(chat,input),
+    registerLearnedSkill:async input=>{registrations.push(input.name);return {receipt:"a".repeat(64)};},
+    generate:async ({prompt,systemPrompt})=>{
+      const data=JSON.parse(prompt);
+      if(data.dimension==="skill_discover"){
+        const {estimate}=require("../plugins/memory/skill-batches.cjs");
+        costs.push(estimate(prompt)+estimate(systemPrompt));
+        assert(prompt.length<=64000 && costs.at(-1)<=20000);
+        assert(!prompt.includes("reader-"));
+        const fresh=data.records.filter(r=>r.fresh);
+        assert.equal(new Set(data.records.map(r=>r.text)).size,data.records.length,"overlapping tails are deduplicated");
+        seen.push(...fresh.map(r=>r.text));
+        if(costs.length>1)return {text:{action:"skip",reason:"simple"}};
+        assert(costs[0]>=16000);
+        assert.notEqual(fresh[0].speaker,fresh[24].speaker);
+        return {text:{plans:["files","lists"].map((name,i)=>{
+          const n=fresh[i*24].n;
+          return {name,action:"create",lesson:"先分类再合计",cases:[{goal:n,result:n+2},{goal:n+3,result:n+5}],refs:[n,n+1,n+2,n+3,n+4,n+5]};
+        })}};
+      }
+      if(data.dimension==="skill_author"){
+        const n=data.evidence[0].n;
+        assert(data.evidence.every(r=>r.text.startsWith("第"+author+"批")));
+        return {text:{title:author++?"分类汇总清单":"按格式汇总文件",trigger:"核对分类结果",exclude:"只查看标题",
+          steps:[{text:"按类别分组",refs:[n]},{text:"汇总数量",refs:[n+1]}],check:{text:"核对明细",refs:[n+2]}}};
+      }
+      assert.equal(data.dimension,"skill_review");
+      reviews.push(data.skill.name);
+      return {text:{transferable:true,sameTaskType:true,grounded:true,useful:true,scoped:true,positive:"分组合计",
+        negative:"仅改标题",reason:"两次都核对过结果"}};
+    },
+  }};
+  const store=await openSkills(local,storage,chat), key="plus:skills:"+store.space;
+  let result=await run(local,storage,chat);
+  assert.deepEqual(result.publications?.map(p=>p.name),["files","lists"]);
+  assert.deepEqual(registrations,reviews);
+  assert.equal(get(storage,key).cases.length,2);
+  assert(result.pending);
+  while(result.pending && costs.length<10)result=await run(local,storage,chat);
+  assert.equal(result.pending,false);
+  assert.equal(get(storage,key).after,sources.head(chat).upper);
+  assert.equal(seen.length,720);
+  assert.equal(new Set(seen).size,720,"all new records processed exactly once");
+  assert(!JSON.stringify(get(storage,key)).includes("原始明细"));
+  console.log("Skill discovery: 30 eligible pages, estimated input tokens per request",costs);
+
+  const after=get(storage,key).after;
+  addPages(30,4);
+  local.api.generate=async()=>({text:{plans:[]}});
+  assert.equal((await run(local,storage,chat)).failed,true);
+  assert.equal(get(storage,key).after,after,"a malformed response cannot skip a pack");
+  local.api.generate=async ({prompt})=>{
+    assert.equal(JSON.parse(prompt).records.filter(r=>r.fresh).length,24,"retry one window");
+    return {text:{action:"skip"}};
+  };
+  assert.equal((await run(local,storage,chat)).pending,true);
+  assert.equal(get(storage,key).after,sources.get(chat,"night-30-23").seq);
+}
+
 function groupEvidenceChecks(){
   const speaker = (seq,speakerId)=>({id:"m"+seq,kind:"群成员",fresh:true,speakerId,seq,text:"已核对正确"});
   const items=new Map([[1,speaker(1,"one")],[2,{kind:"已送达",seq:2}],[3,speaker(3,"two")],
@@ -233,6 +310,8 @@ function groupEvidenceChecks(){
   assert.equal(select(plan,items,[]).action,"skip");
   items.get(3).speakerId="one";
   assert.equal(select(plan,items,[]).action,"create");
+  const windows=new Map([...items.values()].map(r=>[r.id,new Set([r.seq===1?1:2])]));
+  assert.equal(select(plan,items,[],windows).action,"skip","distant replies cannot confirm an unrelated request");
   const proof=toolEvidence({requestId:"first",channelPrincipal:{source:"channel",...scope,messageType:"group",senderId:"",
     groupMessageSources:[{messageId:"m1",senderId:"one"}]}},"compare",{requestMessageId:"m1"},{ok:true,private:"原始工具输出"});
   const receipt=material({...proof.material,version:"b".repeat(64)},null);
@@ -254,6 +333,7 @@ function groupEvidenceChecks(){
     groupEvidenceChecks();
     await checkSkillPages();
     await checkOldCaseTriggers();
+    await checkBulkDiscovery();
     save(storage,scope,{settingsOverride:{enabled:true}});
     for(let i=2;i<20;i++)add(i,"这是一条无关话题。");
     const first=await openSkills(ctx,storage,scope);

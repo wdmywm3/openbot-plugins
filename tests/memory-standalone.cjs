@@ -81,6 +81,91 @@ async function manage(input) { return runtime.manage({ ...ctx, input: { chatId, 
         "another instance's isolated directory never inherits these settings");
       assert.equal(generated, 0, "polling only admits a job; it does not run the model itself");
     });
+    await check("nightly skill window follows daily Dream and stays out of daytime schedules", async () => {
+      const at = (h,m=0) => new Date(2026,11,12,h,m).getTime();
+      const active = {settings:{enabled:true,schedule:"daily",dailyTime:"01:30"}};
+      assert.equal(scheduling.skillNight(active,at(1,29)),undefined);
+      assert.equal(scheduling.skillNight(active,at(1,30)),at(1,30));
+      assert.equal(scheduling.skillNight(active,at(5,59)),at(1,30));
+      assert.equal(scheduling.skillNight(active,at(6)),undefined);
+      assert.equal(scheduling.skillNight({...active,skillNight:at(1,30)},at(2)),undefined);
+      for(const schedule of ["hourly","daily"]) {
+        const live={settings:{enabled:true,schedule,dailyTime:"14:30"}};
+        assert.equal(scheduling.skillNight(live,at(2,59)),undefined);
+        assert.equal(scheduling.skillNight(live,at(3)),at(3));
+        assert.equal(scheduling.skillNight(live,at(14,30)),undefined);
+      }
+    });
+    await check("automatic learning waits for Dream, yields between packs and resumes next night", async () => {
+      const original=now, at=(day,h,m=0)=>new Date(2026,11,day,h,m).getTime();
+      const actions=[], reads=[], requests=[];
+      let active=false, stopAtSix=false;
+      const rows=Array.from({length:72},(_,i)=>{
+        const outgoing=i%3===1;
+        return {seq:i+1,id:"row-"+i,version:"a".repeat(64),source:"chat",sender:{id:outgoing?"bot":"owner"},
+          content:"资料"+i+"核对结果".repeat(112),direction:outgoing?"out":"in",networkStatus:outgoing?"sent":""};
+      });
+      const worker={...ctx,dataRoot:path.join(root,"nightly"),input:{chatId,mode:"skills"},api:{...ctx.api,
+        getCapabilities:async()=>({features:{learnedSkills:true},conversationBinding:{account:"night",privateOwner:true}}),
+        registerLearnedSkill:async()=>assert.fail("no skills expected"),
+        conversationForks:async()=>({snapshots:[]}),
+        sources:async input=>{
+          if(input.action==="scopes")return {scopes:[{chatId}]};
+          if(input.action==="read")return {item:rows.find(row=>row.id===input.id)};
+          assert.equal(input.action,"changes");
+          reads.push(input.after);
+          const end=input.after+input.limit;
+          return {items:rows.slice(input.after,end),upper:rows.length,nextCursor:end<rows.length?end:null};
+        },
+        jobs:async input=>{
+          actions.push(input.action==="start"?input.input.mode:input.action);
+          return input.action==="list"?{jobs:active?[{action:"process",status:"queued"}]:[]}:{executionMs:0};
+        },
+        generate:async ({prompt})=>{
+          requests.push(JSON.parse(prompt).records.filter(r=>r.fresh).map(r=>r.text));
+          if(stopAtSix)now=at(13,6);
+          return {text:{action:"skip",reason:"simple"}};
+        },
+      }};
+      const {storage,scope}=current(worker);
+      const poll=async()=>{actions.length=0;await runtime.recover({...worker,input:{},message:{}});return actions;};
+      now=at(12,14);
+      save(storage,scope,{settingsOverride:{enabled:true,idleMinutes:0},skillPending:true,nextRun:at(13,3),maintenanceNextRun:at(13,3)});
+      assert(!(await poll()).includes("skills"));
+      assert.equal((await runtime.process(worker)).reason,"not_due","legacy queued jobs also respect the window");
+      now=at(13,3);
+      assert((await poll()).includes("dream") && !actions.includes("skills"));
+      assert.equal((await runtime.process(worker)).reason,"not_due");
+      assert.equal(reads.length,0);
+      save(storage,scope,{nextRun:at(14,3),maintenanceFailures:5});
+      put(storage,"plus:indexRetry:"+chatId,now-1);
+      assert((await poll()).includes("skills"),"a suspended maintenance cycle must not strand the learning cursor");
+      assert(actions.indexOf("list")<actions.indexOf("index") && actions.indexOf("index")<actions.indexOf("skills"));
+      active=true;
+      assert(!(await poll()).includes("skills"),"do not queue the same nightly worker twice");
+      active=false;
+      scheduling.activity(storage,scope,"turn",true);
+      assert.equal((await runtime.process(worker)).reason,"foreground");
+      scheduling.activity(storage,scope,"turn",false);
+      assert((await runtime.process(worker)).skills.pending);
+      assert(actions.includes("yield"),"continue on the host queue without waiting for a minute tick");
+      actions.length=0;
+      now=at(13,5,59);stopAtSix=true;
+      assert((await runtime.process(worker)).skills.pending);
+      assert(!actions.includes("yield"));
+      assert.equal((await runtime.process(worker)).reason,"not_due");
+      assert.equal(requests.length,2);
+      assert(!(await poll()).includes("skills"));
+      now=at(14,3,1);stopAtSix=false;
+      save(storage,scope,{nextRun:at(15,3)});
+      assert((await poll()).includes("skills"));
+      assert.equal((await runtime.process(worker)).skills.pending,false);
+      assert.deepEqual(requests.flat(),rows.map(row=>row.content));
+      assert(!(await poll()).includes("skills"),"no automatic rerun after catching up");
+      save(storage,scope,{settingsOverride:{enabled:false},skillNight:null});
+      assert.equal((await runtime.process(worker)).reason,"not_due");
+      now=original;
+    });
     await check("settings schedule from save time without model work", async () => {
       await manage({ action: "settings", settings: { enabled: true, schedule: "hourly", idleMinutes: 30 } });
       assert(state(current(ctx).storage, current(ctx).scope).nextRun > now); assert.equal(generated, 0);

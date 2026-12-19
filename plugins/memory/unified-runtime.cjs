@@ -58,7 +58,7 @@ async function initialize(ctx) {
     saveDefaults(storage, { ...defaults(storage, scope), enabled: false });
     for (const row of storage.db.prepare("SELECT key,value_json FROM plugin_meta WHERE key LIKE 'plus:state:%'").all()) {
       const value = JSON.parse(row.value_json); put(storage, row.key, { ...value, settingsOverride: { ...value.settingsOverride, enabled: false }, job: null,
-        maintenanceRequested: false, maintenanceManual: false, forkManualRequested: false });
+        maintenanceRequested: false, maintenanceManual: false, forkManualRequested: false, skillNight: null });
     }
     for (const row of storage.db.prepare("SELECT key,value_json FROM plugin_meta WHERE key LIKE 'plus:followup:%'").all()) put(storage, row.key, { ...JSON.parse(row.value_json), paused: true });
   }
@@ -128,7 +128,12 @@ async function processOnce(ctx) {
   }
   const live = state(storage, scope);
   if (mode !== "manual" && scheduling.active(storage, scope)) return { skipped: true, reason: "foreground" };
-  if (mode === "skills") return { skills: await learnSkills(ctx, storage, scope) };
+  if (mode === "skills") {
+    const night = scheduling.skillNight(live);
+    if (!night || await scheduling.due(ctx, storage, scope, { forks: !!ctx.api.conversationForks }))
+      return { skipped: true, reason: "not_due" };
+    return { skills: await learnSkills(ctx, storage, scope, night) };
+  }
   if (mode === "assess") return { usage: live.settings.enabled ? await assessment.assess(ctx, storage, scope) : { assessed: 0 } };
   if (ctx.api.conversationForks) return processForks(ctx, storage, scope, mode === "manual");
   const reason = mode === "manual" ? "manual" : await scheduling.due(ctx, storage, scope);
@@ -137,7 +142,7 @@ async function processOnce(ctx) {
   const requested = live.maintenanceRequested || ["scheduled", "maintenance", "manual"].includes(reason);
   if (requested) save(storage, scope, { maintenanceRequested: true, maintenanceManual: reason === "manual" || !!live.maintenanceManual });
   const ingested = await dream.run(ctx, storage, scope, reason);
-  if (!ingested.busy && !ingested.blocked) {
+  if (reason === "manual" && !ingested.busy && !ingested.blocked) {
     const learning = await learnSkills(ctx, storage, scope);
     if (learning) ingested.skills = learning;
   }
@@ -149,12 +154,29 @@ async function processOnce(ctx) {
   }
   return { ...ingested, pending: !!maintained.pending, saved: (ingested.saved || 0) + (maintained.changed || 0), maintenance: maintained, usage };
 }
-async function learnSkills(ctx, storage, scope) {
+async function learnSkills(ctx, storage, scope, night) {
   if (!state(storage, scope).settings.enabled || !ctx.api.registerLearnedSkill) return;
+  const ready = live => !night || scheduling.skillNight(live) === night && !scheduling.active(storage, scope);
   try {
-    const result = await skillLearning.run(ctx, storage, scope);
-    if (result?.pending || state(storage, scope).skillPending) save(storage, scope, { skillPending: !!result?.pending });
-    if (result?.published) result.research = await research.run(ctx, storage, scope, false, result.published);
+    const result = await skillLearning.run(ctx, storage, scope, { ready });
+    const publications = result?.publications || [];
+    // A focused check can register one revision. The ordinary review also picks up unchecked skills.
+    const canReview = () => {
+      const live = state(storage, scope);
+      return live.settings.enabled && ready(live);
+    };
+    for (const published of publications.slice(0, skillLearning.MAX_REGISTRATIONS - publications.length)) {
+      if (!canReview()) break;
+      result.research = await research.run(ctx, storage, scope, false, published, canReview);
+    }
+    if (night && !result?.paused && !result?.pending && ready(state(storage, scope)))
+      save(storage, scope, { skillNight: night });
+    if (night && result?.pending && !result.paused && !result.failed && ready(state(storage, scope))) {
+      // Yield to other chats between batches. The host counts all slices against one hour.
+      const job = await ctx.api.jobs({ action: "current" });
+      if ((job.executionMs || 0) < 40 * 60000)
+        await ctx.api.jobs({ action: "yield", checkpoint: { night } });
+    }
     return result;
   } catch (error) {
     ctx.signal.throwIfAborted();
@@ -174,7 +196,7 @@ async function processForks(ctx, storage, scope, manual) {
   const usage = { assessed: 0 };
   const ingested = reason === "maintenance" ? { pending: false, saved: 0 }
     : await forkOrganizer.run(ctx, storage, scope, reason, reason !== "boundary", ctx.input?.snapshotId, ctx.input?.boundaryId);
-  if (!ingested.busy && !ingested.blocked) {
+  if (reason === "manual" && !ingested.busy && !ingested.blocked) {
     const learning = await learnSkills(ctx, storage, scope);
     if (learning) ingested.skills = learning;
   }
@@ -218,6 +240,7 @@ async function recover(ctx) {
     put(storage, "plus:source-auto-cleaned-v1", true);
   }
   const offset = get(storage, "plus:poll", 0), selected = scopes.slice(offset, offset + 8);
+  const nightly = [];
   for (const { chatId } of selected) {
     const target = { ...scope, chatId }, live = state(storage, target);
     if (processing.has(`${storage.root}:${chatId}`) || checkpoints.busy(storage, target)) continue;
@@ -238,7 +261,11 @@ async function recover(ctx) {
       && storage.db.prepare("SELECT 1 FROM embedding_receipts WHERE chat_id=? AND collection=? LIMIT 1").get(chatId, retrieval.COLLECTION);
     if (due && (forks || changes?.items.length || live.job || get(storage, `plus:organizer-batch:${chatId}`) || ["scheduled", "maintenance"].includes(due))
       && (forks || (live.failures || 0) < 5 && !(live.retryAt > Date.now()))) await queue("dream");
-    if (!due && live.settings.enabled && live.skillPending) await queue("skills");
+    if (!due && ctx.api.registerLearnedSkill && scheduling.skillNight(live)) {
+      // Check before queuing this poll's index work so a busy index cannot starve learning.
+      const { jobs } = await ctx.api.jobs({ action: "list", chatId, statuses: ["queued", "running"] });
+      if (!jobs.some(job => job.action === "process")) nightly.push(queue);
+    }
     if (!forks && live.settings.enabled && assessment.pending(storage, target).length) await queue("assess");
     const indexRetry = get(storage, `plus:indexRetry:${chatId}`, 0);
     const profileDue = require("./unified-profile-migration.cjs").pending(storage, target);
@@ -249,6 +276,7 @@ async function recover(ctx) {
       const record = await readMemory(ctx, target, item.id); await followups.admit(ctx, storage, target, record);
     }
   }
+  for (const queue of nightly) await queue("skills");
   put(storage, "plus:poll", offset + 8 >= scopes.length ? 0 : offset + 8);
 }
 async function list(ctx) {
@@ -286,7 +314,7 @@ async function list(ctx) {
   return { ...chatFields, settings: live.settings, inherited: !live.settingsOverride, style: live.style?.values || {}, styleLocked: !!live.styleLocked,
     jobs: jobPage.items, jobsNextCursor: jobPage.nextOffset != null ? jobPage.items.at(-1).id : jobResult.nextCursor || null,
     busy: processing.has(`${storage.root}:${scope.chatId}`) || activeJobs.some(job => job.action === "process"),
-    pending: !!live.job || !!live.settings.enabled && !!live.skillPending || !!live.forkManualRequested || !!get(storage, forkOrganizer.planKey(scope)) || !!get(storage, `plus:organizer-batch:${scope.chatId}`) || maintenance.pending(storage, scope), error: String(live.error || "").slice(0, 1000), lastRun: live.lastRun, nextRun: live.nextRun || live.maintenanceNextRun,
+    pending: !!live.job || !!live.forkManualRequested || !!get(storage, forkOrganizer.planKey(scope)) || !!get(storage, `plus:organizer-batch:${scope.chatId}`) || maintenance.pending(storage, scope), error: String(live.error || "").slice(0, 1000), lastRun: live.lastRun, nextRun: live.nextRun || live.maintenanceNextRun,
     checkpoint: checkpoints.view(storage, scope),
     ...(skillStore ? { ...skillStore.page(), skillLog: skillStore.logs() } : {}),
     ...(publicLog ? { researchLog: publicLog.logs() } : {}),

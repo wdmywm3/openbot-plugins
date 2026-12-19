@@ -1,6 +1,7 @@
 "use strict";
 const { state, save, get } = require("./unified-state.cjs");
 const { nextRun } = require("./lib/features/channels/channel-dream-analysis.cjs");
+const { DEFAULT_DREAM_SETTINGS } = require("./lib/features/channels/channel-dream-settings.cjs");
 const forkRetries = require("./unified-fork-retries.cjs");
 const foreground = new Map();
 const scopeKey = (storage, scope) => `${storage.root}:${scope.chatId}`;
@@ -53,4 +54,14 @@ async function due(ctx, storage, scope, { forks = false } = {}) {
   }
   return "";
 }
-module.exports = { activity, active, due };
+// Recompute local wall time on every slice, including jobs queued before an upgrade.
+function skillNight(live, now = Date.now()) {
+  const { enabled, schedule, dailyTime } = live.settings;
+  const date = new Date(now);
+  if (!enabled || date.getHours() >= 6) return;
+  const time = schedule === "daily" && dailyTime < "06:00" ? dailyTime : DEFAULT_DREAM_SETTINGS.dailyTime;
+  const [hour, minute] = time.split(":").map(Number);
+  const start = date.setHours(hour, minute, 0, 0);
+  if (start <= now && live.skillNight !== start) return start;
+}
+module.exports = { activity, active, due, skillNight };

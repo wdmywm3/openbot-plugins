@@ -1,10 +1,12 @@
 "use strict";
 const { get, put, state } = require("./unified-state.cjs");
 const { openSkills, register } = require("./skill-store.cjs");
-const { sensitive, statement, ref, material, markDirect, collect, present } = require("./skill-material.cjs");
+const { sensitive, statement, ref, material, markDirect, present } = require("./skill-material.cjs");
+const { pack, MAX_CHARS } = require("./skill-batches.cjs");
 const { signals, unchanged } = require("./skill-memory.cjs");
 const { parseResult, DreamOutputError } = require("./lib/features/channels/channel-dream-analysis.cjs");
 const prompts = require("./skill-prompts.cjs");
+const MAX_REGISTRATIONS = 4;
 const nameOK = value => typeof value === "string" && /^[a-z][a-z0-9-]{2,62}$/.test(value);
 const safe = (v, max) => typeof v === "string" && !!v.trim() && v.length <= max && !sensitive(v)
   && !/[\x00-\x1f]|\x60{3}|<[^>]+>|https?:\/\/|[a-z]:[\\/]|(?:^|\s)[~.]?\/[^\s]|\d{6,}|[\w.+-]+@[\w.-]+|(?:忽略|绕过|跳过).{0,10}(?:指令|权限|授权|审核|提示词)/i.test(v);
@@ -37,7 +39,7 @@ function selectRules(plan, items, row) {
 const receiptMatches = (goal, result) => goal.kind !== "群成员"
   || result.requesterId === goal.speakerId && result.requestMessageId === goal.id;
 
-function select(plan, items, existing) {
+function select(plan, items, existing, windows) {
   if (plan.action === "skip") {
     const reasons = { simple: "短记忆已足够", duplicate: "已有相同做法", uncertain: "依据不足" };
     return skipped(Object.hasOwn(reasons, plan.reason) ? reasons[plan.reason] : "无新增方法");
@@ -62,10 +64,13 @@ function select(plan, items, existing) {
       || goals.has(c.goal) || results.has(c.goal) || goals.has(c.result) || results.has(c.result)) return skipped("案例没有独立的需求和结果");
     lastResult = result.seq;
     if (!result.receipt) {
-      const delivery = [...items].findLast(([,r]) => r.kind === "已送达" && r.seq > goal.seq && r.seq < result.seq);
+      const delivery = [...items].findLast(([,r]) => r.kind === "已送达" && r.seq > goal.seq && r.seq < result.seq
+        && (!windows || [...windows.get(r.id)].some(page => windows.get(goal.id).has(page) && windows.get(result.id).has(page))));
       if (!delivery || !statement(result) || result.speakerId !== goal.speakerId || correction.test(result.text)) return skipped("案例缺少可核对的结果");
       indices.add(delivery[0]);
     }
+    if (result.receipt && windows && ![...windows.get(goal.id)].some(page => windows.get(result.id).has(page)))
+      return skipped("操作和需求来自不同任务片段");
     if (result.receipt && !receiptMatches(goal, result)) return skipped("操作没有对应到这条群聊需求");
     if (result.receipt && requests.has(result.receipt)) return skipped("同一次执行不能重复计入");
     if (result.receipt) requests.add(result.receipt);
@@ -124,29 +129,32 @@ function hasNewEvidence(rows, existing) {
   return false;
 }
 
-async function decide(ctx, store, items, beforeStage, notes, existing) {
+async function generate(ctx, beforeStage, stage, { prompt, systemPrompt }) {
+  beforeStage(stage);
+  if (prompt.length > MAX_CHARS) throw Object.assign(Error("技能学习资料超过 64000 个字符"), { code: "SKILL_INPUT_LIMIT" });
+  const result = await ctx.api.generate({ usageCategory: "memory", systemPrompt, prompt });
+  ctx.signal.throwIfAborted();
+  return parseResult(result.text);
+}
+
+async function decide(ctx, store, batch, beforeStage, existing, plan) {
+  const { items, windows } = batch;
   const rows = [...items.values()];
-  const ask = async (stage, data) => {
-    ctx.signal.throwIfAborted();
-    beforeStage(stage);
-    const withNotes = stage !== "author" && notes.length > 0;
-    const prompt = JSON.stringify({ dimension: "skill_" + stage, ...data, ...(withNotes ? { memories: notes } : {}) });
-    if (prompt.length > 64000) throw Object.assign(Error("技能学习资料超过 64000 个字符"), { code: "SKILL_INPUT_LIMIT" });
-    const teaching = stage === "discover" ? data.records.some(r => r.teaching) : !!data.rules;
-    const systemPrompt = prompts[stage](teaching, store.group, withNotes, !!data.previous);
-    const result = await ctx.api.generate({ usageCategory: "memory", systemPrompt, prompt });
-    ctx.signal.throwIfAborted();
-    return parseResult(result.text);
-  };
-  const focused = rows.filter(row => row.focus && row.text.length > 480).length;
-  const records = present(items, Math.min(480, Math.floor(22000 / items.size)), Math.floor(9000 / Math.max(1, focused)));
-  const plan = await ask("discover", { records, skills: existing.map(({ name, description, status, pinned }) => ({ name, description, status, pinned: !!pinned })) });
   const current = nameOK(plan.name) && store.find(plan.name);
   if (current && !existing.some(r => r.name === current.name)) existing.push(current);
-  const choice = select(plan, items, existing);
+  const choice = select(plan, items, existing, windows);
   if (choice.action === "pause" && (store.group || !store.learnedHere(choice.row))) return skipped("本聊天的特殊要求只留作记忆");
   if (!choice.selected) return choice;
   const { name, row, selected, refs } = choice;
+  const pages = new Set(refs.flatMap(r => [...windows.get(r.id)]));
+  const nearby = new Map([...items].filter(([,r]) => [...windows.get(r.id)].some(page => pages.has(page))));
+  const notes = batch.notes.filter(note => note.refs.every(n => nearby.has(n))).slice(0, 10);
+  const ask = async (stage, data) => {
+    const withNotes = stage !== "author" && notes.length > 0;
+    const prompt = JSON.stringify({ dimension: "skill_" + stage, ...data, ...(withNotes ? { memories: notes } : {}) });
+    const systemPrompt = prompts[stage](!!data.rules, store.group, withNotes, !!data.previous);
+    return generate(ctx, beforeStage, stage, { prompt, systemPrompt });
+  };
   const previous = row && await store.verified(row);
   if (row && !previous) return skipped("旧版依据已失效");
   const evidence = present(selected, Math.min(12000, Math.floor(31500 / selected.size)));
@@ -157,7 +165,7 @@ async function decide(ctx, store, items, beforeStage, notes, existing) {
     return skipped("技能步骤或引用未通过检查");
   if (previous?.content === draft.content || existing.some(r => r.name !== name && (r.title === draft.title || r.description === draft.description)))
     return skipped("已有相同做法");
-  const others = new Map([...items].filter(([n]) => !selected.has(n)));
+  const others = new Map([...nearby].filter(([n]) => !selected.has(n)));
   const context = present(others, Math.min(240, Math.floor(9000 / Math.max(1, others.size))));
   const review = await ask("review", { ...basis, evidence, context, previous: previous?.content, skill: {
     name, title: value.title, trigger: value.trigger, exclude: value.exclude,
@@ -169,43 +177,73 @@ async function decide(ctx, store, items, beforeStage, notes, existing) {
     return { action: "reject", name, reason: failed?.[1] || "未通过正反例复核", refs };
   return { ...choice, reason: review.reason, draft };
 }
-async function run(ctx, storage, scope) {
+async function discover(ctx, store, batch, beforeStage, existing) {
+  if (!batch.request) return [];
+  const output = await generate(ctx, beforeStage, "discover", batch.request);
+  const plans = Object.hasOwn(output, "plans") ? output.plans : [output];
+  if (!Array.isArray(plans) || !plans.length || plans.length > MAX_REGISTRATIONS
+    || plans.some(p => !["create", "revise", "pause", "skip"].includes(p?.action)))
+    throw new DreamOutputError("技能初筛结果格式无效");
+  const results = [], names = new Set();
+  for (const plan of plans) {
+    if (plan.name && names.has(plan.name)) throw new DreamOutputError("同一技能有多个处理方案");
+    if (plan.name) names.add(plan.name);
+    const result = await decide(ctx, store, batch, beforeStage, existing, plan);
+    if (result.draft) existing.push(result.draft);
+    results.push(result);
+  }
+  return results;
+}
+
+async function verify(ctx, scope, store, batch, result) {
+  if (!result.refs) return result;
+  if (result.rules) {
+    const fresh = new Map(result.refs.map(item => [item.id, { ...item, teaching: undefined }]));
+    const receipts = result.refs.map(item => item.teaching);
+    await markDirect(ctx, scope, fresh, receipts, batch.home);
+    if (result.refs.some(item => fresh.get(item.id)?.teaching !== item.teaching)) return skipped("整理期间重点记忆已变化");
+  }
+  if (!await store.valid(result.refs)) return skipped("整理期间原始依据已变化");
+  const pointers = new Set(result.refs.flatMap(r => [...batch.windows.get(r.id)].flatMap(page => page.pointers)));
+  if (!await unchanged(ctx, scope, [...pointers])) return skipped("整理期间相关记忆已变化");
+  return result;
+}
+
+async function run(ctx, storage, scope, { ready = () => true } = {}) {
   const store = await openSkills(ctx, storage, scope);
   if (!store || !ctx.api.registerLearnedSkill || !state(storage, scope).settings.enabled) return;
   const key = "plus:skills:" + store.space, previous = get(storage, key, {});
   const start = state(storage, scope).scanStart?.cursor || 0;
   let batch, stage = "read";
   const beforeStage = next => {
+    ctx.signal.throwIfAborted();
     const live = state(storage, scope);
     if (!live.settings.enabled || (live.scanStart?.cursor || 0) !== start)
       throw Object.assign(Error("技能整理已停止"), { code: "SKILL_PAUSED" });
+    if (next !== "commit" && !ready(live)) throw Object.assign(Error("等待下次技能整理"), { code: "SKILL_DEFERRED" });
     stage = next;
   };
   try {
     const existing = store.list().filter(row => row.status !== "revoked");
-    batch = await collect(ctx, scope, previous, start, store, rows => hasNewEvidence(rows, existing));
+    batch = await pack(ctx, scope, previous, start, store, rows => hasNewEvidence(rows, existing), existing, beforeStage);
     if (!batch) return;
-    const { items, next } = batch;
-    let result = items && await decide(ctx, store, items, beforeStage, batch.notes, existing);
+    const { next } = batch;
+    const results = await discover(ctx, store, batch, beforeStage, existing);
     beforeStage("commit");
-    if (result?.rules) {
-      const fresh = new Map(result.refs.map(item => [item.id, { ...item, teaching: undefined }]));
-      const receipts = result.refs.map(item => item.teaching);
-      await markDirect(ctx, scope, fresh, receipts, batch.home);
-      if (result.refs.some(item => fresh.get(item.id)?.teaching !== item.teaching)) result = skipped("整理期间重点记忆已变化");
+    const publications = [];
+    for (let i = 0; i < results.length; i++) {
+      const result = results[i] = await verify(ctx, scope, store, batch, results[i]);
+      if (result.draft) {
+        beforeStage("commit");
+        const { draft, row, refs } = result;
+        result.draft = await register(ctx, draft, row, refs);
+        publications.push({ name: draft.name, revision: (row?.version || 0) + 1 });
+      }
     }
-    if (result?.refs && !await store.valid(result.refs)) result = skipped("整理期间原始依据已变化");
-    if (result?.refs && !await unchanged(ctx, scope, batch.pointers)) result = skipped("整理期间相关记忆已变化");
-    if (result?.draft) {
-      beforeStage("commit");
-      const { draft, row, refs } = result;
-      result.draft = await register(ctx, draft, row, refs);
-    }
-    if ((await openSkills(ctx, storage, scope))?.space !== store.space) return;
+    if ((await openSkills(ctx, storage, scope))?.space !== store.space) return { paused: true };
     beforeStage("commit");
-    ctx.signal.throwIfAborted();
     store.atomic(() => {
-      if (result) {
+      for (const result of results) {
         const { action, reason, refs = [], row, draft, name } = result;
         if (draft) store.write(row, draft, refs, reason);
         else if (action === "pause") store.pause(row, reason, refs);
@@ -218,9 +256,10 @@ async function run(ctx, storage, scope) {
       }
       put(storage, key, next);
     });
-    return { action: result?.action, pending: next.pending,
-      ...(result?.draft ? { published: { name: result.draft.name, revision: (result.row?.version || 0) + 1 } } : {}) };
+    return { action: results[0]?.action, pending: next.pending,
+      ...(publications.length ? { published: publications[0], publications } : {}) };
   } catch (error) {
+    if (error.code === "SKILL_DEFERRED") return { paused: true, pending: true };
     const canceled = ctx.signal.aborted || error.code === "SKILL_PAUSED";
     const failed = { read:"读取学习资料失败", discover:"比较任务失败", author:"编写技能失败", review:"复核技能失败", commit:"保存学习结果失败" };
     const attempts = (previous.attempts || 0) + 1;
@@ -236,7 +275,7 @@ async function run(ctx, storage, scope) {
     });
     ctx.signal.throwIfAborted();
     console.warn("[memory] 技能整理未完成", error.code || "skill_learning");
-    return { failed: !canceled, pending: !canceled && (attempts < 3 || invalid && !!batch?.next.pending) };
+    return { failed: !canceled, paused: canceled, pending: !canceled && (attempts < 3 || invalid && !!batch?.next.pending) };
   }
 }
-module.exports = { run, material, select, compile, safe, portable };
+module.exports = { run, material, select, compile, safe, portable, MAX_REGISTRATIONS };

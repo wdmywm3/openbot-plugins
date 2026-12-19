@@ -26,7 +26,8 @@ module.exports = async storage => {
   let serial = 0;
   function fixture(options = {}) {
     serial++;
-    Date.now = () => now() + (1000 + serial * 2) * DAY;
+    const night = new Date(now() + (1000 + serial * 2) * DAY).setHours(3, 30, 0, 0);
+    Date.now = () => night;
     const scope = { channelId: "bot", chatId: "onebot:private:owner" + serial };
     const actor = { ...scope, id: "plugin:memory", permissions: ["memory:read","memory:write","memory:manage"] };
     const owner = scope.chatId.split(":private:")[1], writer = { ...actor, id: "user:" + owner };
@@ -181,6 +182,14 @@ module.exports = async storage => {
       const section = t.issued[1].content.split("\n\n");
       assert(section[step==="check"?section.length-1:3].endsWith(detail+"。"));
     }
+    const cutoff = fixture({select:()=>{
+      const six = new Date(Date.now()).setHours(6,0,0,0);
+      Date.now=()=>six;
+      return {items:[1],terms:["去重"],angle:"conditions"};
+    }});
+    assert.equal((await cutoff.learn()).action,"create");
+    assert.equal(cutoff.calls.at(-1).dimension,"research_select");
+    assert.equal(cutoff.searches.length,0,"no further model calls or searches after the night ends");
     const lost = fixture({onRegister:async()=>{lost.binding.privateOwner=false;}});
     const previous = await openSkills(lost.ctx,storage,lost.scope);
     assert.equal((await lost.learn()).research.status,"changed");

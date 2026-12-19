@@ -78,7 +78,7 @@ async function current(ctx, storage, scope, store, skills, items, deep = false) 
   return active(storage, scope) && (!deep || state(storage, scope).settings.research === "auto");
 }
 
-async function run(ctx, storage, scope, manual = false, focus) {
+async function run(ctx, storage, scope, manual = false, focus, canContinue = () => true) {
   if (!ctx.api.runAgent || !ctx.api.generate || !focus && !ctx.api.memorySpace || !ctx.api.getCapabilities || !active(storage, scope)) return;
   let store, stage = "select", topic = "";
   try {
@@ -99,18 +99,21 @@ async function run(ctx, storage, scope, manual = false, focus) {
     const fingerprint = hash(JSON.stringify(list.map(item => [item.id, item.revision])));
     if (!focus && !manual && fingerprint === previous.done && previous.at > Date.now() - DAY) return;
     if (!focus) put(storage, key, { at: Date.now(), done: fingerprint });
-    if (!list.length) return;
+    if (!list.length || !canContinue()) return;
     const proposal = await ask(ctx, "select", { records: describe(list) });
     if (!proposal?.items?.length) return stop("not_needed");
     const plan = select(proposal, list);
     if (!plan || !await current(ctx, storage, scope, store, skills, plan.selected)) return stop("excluded");
+    if (!canContinue()) return;
     if ((await ask(ctx, "privacy", { terms: proposal.terms })).public !== true) return stop("private");
     topic = plan.topic;
     stage = "search";
     if (!await current(ctx, storage, scope, store, skills, plan.selected)) return stop("changed");
+    if (!canContinue()) return;
     const skip = store.reserveOrReason(stage, topic, plan.selected);
     if (skip) return stop(skip);
     const ordinary = await search(ctx, scope, plan);
+    if (!canContinue()) return;
     let decision = await assess(ctx, plan, ordinary);
     const temporary = ["event", "versions"].includes(plan.angle) || ["versions", "timeline"].includes(decision.gap);
     if (decision.status === "gap") {
@@ -118,9 +121,11 @@ async function run(ctx, storage, scope, manual = false, focus) {
       if (state(storage, scope).settings.research !== "auto") return { stage, status: "gap" };
       stage = "deep";
       if (!await current(ctx, storage, scope, store, skills, plan.selected, true)) return stop("changed");
+      if (!canContinue()) return;
       const blocked = store.reserveOrReason(stage, topic, plan.selected);
       if (blocked) return stop(blocked);
       const extra = await search(ctx, scope, plan, decision);
+      if (!canContinue()) return;
       const added = extra.filter(s => !ordinary.some(o => o.url === s.url || o.quote === s.quote));
       if (!added.length) return stop("no_evidence");
       decision = await assess(ctx, plan, [...ordinary, ...added], decision.question);
@@ -130,6 +135,7 @@ async function run(ctx, storage, scope, manual = false, focus) {
     const { finding, sources } = decision;
     const live = () => current(ctx, storage, scope, store, skills, plan.selected, stage === "deep");
     if (!await live()) return stop("changed");
+    if (!canContinue()) return;
     const publicContext = { topic, finding, sources };
     const records = describe(plan.selected).map((record, i) => {
       const item = plan.selected[i];
@@ -166,6 +172,7 @@ async function run(ctx, storage, scope, manual = false, focus) {
       return finish(committed);
     }
     try {
+      if (!canContinue()) return;
       const drafts = editable ? await edits.review(ctx, scope, skills, records, plan.selected, alignment.edits, { topic, sentences, sources }) : [];
       if (!drafts) return stop("conflict", { sources });
       if (editable && alignment.edits?.length && !await live()) return stop("changed");
