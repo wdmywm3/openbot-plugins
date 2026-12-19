@@ -981,7 +981,7 @@
     {
       "id": "memory",
       "name": "记忆 Plus",
-      "version": "2.10.1",
+      "version": "2.10.2",
       "description": "为统一记忆提供自动召回、人物画像、主题知识、常驻记忆、技能学习和公开资料查证。",
       "category": "assistant",
       "main": "index.js",
@@ -1018,7 +1018,7 @@
           "请先安装 OpenBot 0.2.7 或支持技能学习和只读查证的兼容版本。",
           "查证公开资料需要在当前聊天启用并授权搜索插件。"
         ],
-        "changelog": "修复群友换话题后仍触发技能学习的问题。发现新的学习线索后，才会查找相关旧案例。",
+        "changelog": "技能学习和历史补扫改到凌晨，优先完成常规整理。同一聊天的线索合并初筛，早上 6 点暂停，次夜接着处理。",
         "components": [
           "hooks",
           "tools",
@@ -1027,12 +1027,12 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "7c4622953dc64851912f08984c82495077b1645e",
+      "ref": "7392916bb57c738210b6688ddfcad6fc80177dbe",
       "files": [
         {
           "path": "README.md",
-          "size": 19333,
-          "sha256": "cb0d33d168c24a311b2e96d64ac65badee422d83c634e3a32657a747a7cdfb60"
+          "size": 19605,
+          "sha256": "dbd95bba880d610fe3db3d15d5ddcd289ee4aa59a81f3571708c36cb162fbc0d"
         },
         {
           "path": "followup-runtime.cjs",
@@ -1192,17 +1192,17 @@
         {
           "path": "package-lock.json",
           "size": 1243,
-          "sha256": "fe2f3230375c6f119d906d46442633287e29ac699b1887ab174eee63cb741cee"
+          "sha256": "44552323266080a1a253882f6add6ee0294ec70a982a0b110a912e33590cc378"
         },
         {
           "path": "package.json",
           "size": 167,
-          "sha256": "8ffd29887c442a4c640554eed0f96a41f1969cbd258ba7dc5135379903c993f6"
+          "sha256": "cdde0ff807cb67f22e22245ce2fc97b00e51276ef8b0c21ce478dcda4ed73dd2"
         },
         {
           "path": "plugin.json",
-          "size": 17523,
-          "sha256": "9101b6ff214b55908b05f128770ac75090653be8fef8ba2cc471e5f68edcc711"
+          "size": 17553,
+          "sha256": "dede8e9d88d526b5815cb594fb3126c2271c28b1399772b58e199319203217a6"
         },
         {
           "path": "process.cjs",
@@ -1211,8 +1211,8 @@
         },
         {
           "path": "public-research.cjs",
-          "size": 11403,
-          "sha256": "814dd97eb0b7a25607a9d841797422989800e5d4e37ab73fcdaba3662011b550"
+          "size": 11677,
+          "sha256": "0666abe8d5cc9668e13e09f2f52c89b5f96f3a5c802ffd60f8d52c8ece1b4db6"
         },
         {
           "path": "recall-context.cjs",
@@ -1250,14 +1250,19 @@
           "sha256": "7b865a0a26d8f47cd9eb3e6dfc6f04006879efdd77709c99878b4573807d02a4"
         },
         {
+          "path": "skill-batches.cjs",
+          "size": 4073,
+          "sha256": "678603c680205367bbe1438d4f96222116e12999361a9dd6b0d3c5212c38e7e6"
+        },
+        {
           "path": "skill-learning.cjs",
-          "size": 16431,
-          "sha256": "c6e62af9eb6112d4534c360cd128a308d7be800c7d16ff33dec052fcb84c59ab"
+          "size": 18389,
+          "sha256": "31ebccf6581e8c08ba3b015cb8b9e8d5c3de1f631efe3e3df204fb79bdf27868"
         },
         {
           "path": "skill-material.cjs",
-          "size": 11125,
-          "sha256": "b21b72da011b755c5c854ab10f7c2d5c682e88b05b928d8f52421d92144a0169"
+          "size": 10885,
+          "sha256": "1b3c512db41549abd7bd5f560c65e3964616fd4fc5b42460c4027645a236f2d8"
         },
         {
           "path": "skill-memory.cjs",
@@ -1266,8 +1271,8 @@
         },
         {
           "path": "skill-prompts.cjs",
-          "size": 6010,
-          "sha256": "e4fd5ef54c8b8e3616803a19e2eeda57b6fbfd0b4ad0566e6c3115b6ff3f5985"
+          "size": 6002,
+          "sha256": "3e3ca9a36bfd3394b466941b48440500494b06f7723b9f28a36dba7367b7c022"
         },
         {
           "path": "skill-store.cjs",
@@ -1336,8 +1341,8 @@
         },
         {
           "path": "unified-checkpoints.cjs",
-          "size": 4409,
-          "sha256": "a3764dfe6e80b65c387c9eb0bf87aafde0f2eb49e56eac3720c4b2a451c9d800"
+          "size": 4427,
+          "sha256": "edb9edaa4ed8a96d5ff9774a0aa2718b631263aa54a6073753e3f8266384c8ce"
         },
         {
           "path": "unified-dream-prompts.cjs",
@@ -1466,13 +1471,13 @@
         },
         {
           "path": "unified-runtime.cjs",
-          "size": 50357,
-          "sha256": "772fa5d4ce9314fc61bd1643dad6767ff05e3ad775adeb13c8e00da01458a3d2"
+          "size": 51877,
+          "sha256": "12a4bfa5b8d5db4cb9b631224ff530a198b32f9606fdaa036a8f0688cc7d9f10"
         },
         {
           "path": "unified-scheduling.cjs",
-          "size": 3413,
-          "sha256": "719ec19f9d6a3c1eaf6a9f9450c45e4ade467cfcd0b37daf0bb43853b3e4204c"
+          "size": 4068,
+          "sha256": "52f753e9fbab34208895b73865924aae02de4bb78e6b4998423c55193be3776d"
         },
         {
           "path": "unified-startup-memory.cjs",
