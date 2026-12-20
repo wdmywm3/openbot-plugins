@@ -1094,10 +1094,10 @@ module.exports.beforeModel = async ctx => {
   if (!ctx.api.getCapabilities || !(await ctx.api.getCapabilities()).features?.persistentContextItems) throw Error("表情插件需要支持持久资料的新版本 OpenBot");
   const { collectGenerated } = await settings(ctx);
   const systemPromptAppend = [
-    '表情可用时，每条独立回复在提交当前聊天回复工具（如 qqReply / chatReply）前必须先调用 plugin__meme-library__stickers 搜索一次。',
-    '拿到候选后，有贴合这次回应的就选最贴切的一张，在本次回复工具（如 qqReply / chatReply）里直接发。看语气和指向，同样贴切时优先专属角色表情。日常聊天也可以主动发。图能表达完整回应时只发图，需要文字时同一条回复带图。候选都不贴切时用文字。',
-    '准备画表情包前也先搜索表情库；若已有相同动作、情绪或含义的现成表情且用户未要求重画，直接发送现成表情，不再新增重画。',
-    '随手配图照常提交，频率和冷却由插件处理。',
+    '表情可用时，每条独立回复提交前必须先调用 plugin__meme-library__stickers 搜索一次。',
+    '对方明确要图、要求补发（如“图呢”）、正在斗图或回复离不开表情时，搜索必须传 usage="required"。随手配图的频率和冷却由插件处理，文字要能独立表达完整意思。',
+    '结合语气和指向选最贴切的一张，同样贴切时优先专属角色表情。日常聊天也可以主动发。用当前聊天的回复工具（qqReply 或 chatReply）发送，图能说清就只发图，需要文字就图文一起发。没有合适的表情就用文字。',
+    '画表情包前也要先搜库。已有相同动作、情绪或含义的表情时直接发，除非对方要求重画。',
     '带 number 的候选用 <image src="openbot-asset://plugin-media/s/SEARCH/NUMBER"/>，将 SEARCH 和 NUMBER 换成本次 searchId 和候选 number。可填字表情先用 action=render，传 searchId、候选编号（number 或旧版 id）和 text，再用返回的 url。候选已给 url 时可直接用。',
   ].join("\n");
   const availability = await hasVisible(ctx) ? "当前角色和聊天有可用表情。" : "当前角色和聊天没有可用表情。";

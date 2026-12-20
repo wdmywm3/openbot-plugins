@@ -167,7 +167,9 @@ async function main() {
   const prompt = await plugin.beforeModel(probability.ctx);
   assert.match(prompt.systemPromptAppend, /每条独立回复.*必须先/);
   assert.match(prompt.systemPromptAppend, /选最贴切的一张/);
+  assert.match(prompt.systemPromptAppend, /补发[^。\n]*usage="required"/);
   assert.match(prompt.systemPromptAppend, /频率和冷却由插件处理/);
+  assert.match(prompt.systemPromptAppend, /随手配图[^。\n]*独立表达/);
   assert.match(prompt.contextItems[0].content, /有可用表情/);
   probability.records.get("settings:default").value.cooldownSeconds = 3600;
   probability.state.set("lastSent", Date.now());
