@@ -761,7 +761,7 @@
     {
       "id": "meme-library",
       "name": "表情包",
-      "version": "2.6.11",
+      "version": "2.6.12",
       "description": "管理聊天表情，自动识图，通过共享检索模型按语境选图。",
       "category": "entertainment",
       "main": "index.js",
@@ -808,7 +808,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "de31586d53e2fa7a5d3a90236eed056b63d9e810",
+      "ref": "5f7c5ae56a143b8a4a2470be7eaf0973a21fe563",
       "files": [
         {
           "path": "README.md",
@@ -832,8 +832,8 @@
         },
         {
           "path": "index.js",
-          "size": 84585,
-          "sha256": "03d7b526b12b8d916d94b980b589883bc420f1c72d178e48ca765900590427b8"
+          "size": 84577,
+          "sha256": "7a6a86b8c4b1c3080b247a72ca1f0638e75700ead52de9b5aa21b24b80790f73"
         },
         {
           "path": "mcp.json",
@@ -852,8 +852,8 @@
         },
         {
           "path": "plugin.json",
-          "size": 24633,
-          "sha256": "585c9a244fe473076b295fef52b20b65effd534e890c9dbd61190800923a54b2"
+          "size": 24624,
+          "sha256": "d47242e8c78051e68b6e35a45bd302c90af4f6e3fffe0c351abdfca02d72ef31"
         },
         {
           "path": "skills/stickers/SKILL.md",
