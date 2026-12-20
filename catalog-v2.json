@@ -479,7 +479,7 @@
     {
       "id": "image-studio",
       "name": "画图",
-      "version": "0.6.11",
+      "version": "0.6.12",
       "description": "生成图片或动图，可用多张参考图改图，也可让角色模仿参考图中的表情和动作。",
       "category": "utility",
       "main": "index.js",
@@ -515,7 +515,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "c309d7ade9a9e3a55ea2d5d14406bf4bd804b21a",
+      "ref": "f68b4ebce2195fcc46cbd50d882f34c16e9832ee",
       "files": [
         {
           "path": "README.md",
@@ -524,13 +524,13 @@
         },
         {
           "path": "index.js",
-          "size": 53204,
-          "sha256": "22de449169cd9660a28160b7985e4f60dc28cf1faf586afdc06ef8d8652833b6"
+          "size": 53415,
+          "sha256": "bfdab61baefa6a3d76f8281dfb5e53f8e468ad3e371ec479e696802b28819411"
         },
         {
           "path": "plugin.json",
           "size": 28204,
-          "sha256": "b6d9a42474f35ac190feb326d628f577e2b234be3751616bf4504ccb9c9c22f2"
+          "sha256": "c7ca8e89c650fc022753c39af8d62cc72c692870291fc7f108475919343814d4"
         },
         {
           "path": "skills/gpt-image/LICENSE.txt",
