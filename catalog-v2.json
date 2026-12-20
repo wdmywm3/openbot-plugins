@@ -4,7 +4,7 @@
     {
       "id": "android-roamer",
       "name": "bPhone",
-      "version": "4.1.1",
+      "version": "4.1.2",
       "description": "让 Bot 读取已绑定安卓设备的屏幕、查看应用并执行指定的手机操作",
       "category": "ai",
       "main": "index.js",
@@ -39,7 +39,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "b5adbcf3563c1201fca2b76e16c968a694a6f0f5",
+      "ref": "b2d563242618fc3d78a52d234f3fbf38f14fc861",
       "files": [
         {
           "path": "device-driver.cjs",
@@ -48,8 +48,8 @@
         },
         {
           "path": "device-server.cjs",
-          "size": 2290,
-          "sha256": "53f003878acf63f233e720c83b89ad0cfb365d1391f05ef724f2e909e36f76fd"
+          "size": 2388,
+          "sha256": "0fcbd06a2816520d8c3d5540169e3c1abd1b20b2b1d5bffb567746d68d66f07c"
         },
         {
           "path": "device-setup.cjs",
@@ -58,8 +58,8 @@
         },
         {
           "path": "index.js",
-          "size": 46778,
-          "sha256": "96bd6399ee97f04f297a4622669608ff3a318d862e96e18fc6dff883a6403fcc"
+          "size": 48410,
+          "sha256": "351342907ba71a9c18734d463bfdf248d6780ad3c63a9f6ee49f68f14ffec09b"
         },
         {
           "path": "mcp.json",
@@ -79,7 +79,7 @@
         {
           "path": "plugin.json",
           "size": 25921,
-          "sha256": "86de965221056aefa434851687d20fa70f94ecb3bcc03e9c4dea1274ab47ca3e"
+          "sha256": "ed3d7b01bec5169e781fbebe7b33eb7de3333a35f8ca0b507f40be3fb09d9dd6"
         },
         {
           "path": "skills/android-roaming/SKILL.md",
@@ -106,7 +106,7 @@
     {
       "id": "bilibili-explorer",
       "name": "B站小管家",
-      "version": "1.16.8",
+      "version": "1.16.9",
       "description": "浏览 B 站、互动与分享，管理收藏并保留阅读笔记",
       "category": "subscription",
       "main": "./index.js",
@@ -144,7 +144,7 @@
         ],
         "hasBackgroundAgent": true
       },
-      "ref": "de31586d53e2fa7a5d3a90236eed056b63d9e810",
+      "ref": "b2d563242618fc3d78a52d234f3fbf38f14fc861",
       "files": [
         {
           "path": "MEDIA.md",
@@ -153,8 +153,8 @@
         },
         {
           "path": "index.js",
-          "size": 233371,
-          "sha256": "d62b3b95489e07ee2ccb5146ba0df4a40bb044ce2269611c4a9c7619cbda80c3"
+          "size": 234922,
+          "sha256": "ec2273163e52d6e833a1bd313f1d65e03ea9840dd889a46f2b23941aca66de92"
         },
         {
           "path": "media-mcp/launch.py",
@@ -174,7 +174,7 @@
         {
           "path": "plugin.json",
           "size": 71032,
-          "sha256": "ef3eb018dc211bcc5b6f8c007dcef639d19690c6ede62cf5cd8e65eaa366588b"
+          "sha256": "715d6b5b9e29fec8c444d2710a1612d06f572b060e51e5a1c4114d33bd921865"
         },
         {
           "path": "skills/bilibili-butler/SKILL.md",
@@ -201,7 +201,7 @@
     {
       "id": "computer-use",
       "name": "电脑操作",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "description": "操作本机 Windows 应用，读取窗口、点击控件、填写文字并核对结果。",
       "category": "utility",
       "main": "index.js",
@@ -226,7 +226,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "de31586d53e2fa7a5d3a90236eed056b63d9e810",
+      "ref": "b2d563242618fc3d78a52d234f3fbf38f14fc861",
       "files": [
         {
           "path": "README.md",
@@ -235,13 +235,13 @@
         },
         {
           "path": "desktop_server.py",
-          "size": 21206,
-          "sha256": "a4ac031cbeb8b3987409180f649506098ceb221b797db18a6c62744b8c7a2d90"
+          "size": 21322,
+          "sha256": "1b4cfade486e4ab75baf8c37c35f4728931bf8aa269ed6a97166990bf55dfdad"
         },
         {
           "path": "index.js",
-          "size": 4414,
-          "sha256": "373bbb19a4e6895632126b1c96bfe91b063b564b156f1cbfd9ccde0a6014a0d2"
+          "size": 5864,
+          "sha256": "cc477b917e0388abd4cd59740b13731591a632f41d1c739a456078923bb0be00"
         },
         {
           "path": "mcp.json",
@@ -251,7 +251,7 @@
         {
           "path": "plugin.json",
           "size": 10050,
-          "sha256": "140a32a42814c1ece1a9a12a7d0556067e11fa4e83955bb6782db440107fa42d"
+          "sha256": "eafe0693f59ef67397ccdf6141eb9dc0783c201a622944079fd8a16c59d96cee"
         },
         {
           "path": "requirements.lock",
@@ -761,7 +761,7 @@
     {
       "id": "meme-library",
       "name": "表情包",
-      "version": "2.6.12",
+      "version": "2.6.13",
       "description": "管理聊天表情，自动识图，通过共享检索模型按语境选图。",
       "category": "entertainment",
       "main": "index.js",
@@ -808,7 +808,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "5f7c5ae56a143b8a4a2470be7eaf0973a21fe563",
+      "ref": "b2d563242618fc3d78a52d234f3fbf38f14fc861",
       "files": [
         {
           "path": "README.md",
@@ -827,13 +827,13 @@
         },
         {
           "path": "engine/server.cjs",
-          "size": 16935,
-          "sha256": "4f9f0a8ef1deea7489744bed869f397fe0607f7afea50a3698f8701560495115"
+          "size": 17246,
+          "sha256": "1d7d352b84036d914097554db4fed4dbfc8c9f01635eadad561133e76f9f5d8f"
         },
         {
           "path": "index.js",
-          "size": 84577,
-          "sha256": "7a6a86b8c4b1c3080b247a72ca1f0638e75700ead52de9b5aa21b24b80790f73"
+          "size": 86163,
+          "sha256": "98876bf9a7cd5e99743fb70dc1f6fbed1bc63bbcf65c42de3273085c7e5ea022"
         },
         {
           "path": "mcp.json",
@@ -853,7 +853,7 @@
         {
           "path": "plugin.json",
           "size": 24624,
-          "sha256": "d47242e8c78051e68b6e35a45bd302c90af4f6e3fffe0c351abdfca02d72ef31"
+          "sha256": "3e50653e76c9b01f602ab597cead08a0d44b635129b4a3bf973214d7076106ef"
         },
         {
           "path": "skills/stickers/SKILL.md",
@@ -890,7 +890,7 @@
     {
       "id": "memewiki",
       "name": "梗百科",
-      "version": "0.3.7",
+      "version": "0.3.8",
       "description": "查梗、解释黑话与出处，支持本地词库和图片卡片。移植自 in1t1a1 的 AstrBot 梗百科。",
       "category": "utility",
       "main": "index.js",
@@ -924,7 +924,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "de31586d53e2fa7a5d3a90236eed056b63d9e810",
+      "ref": "b2d563242618fc3d78a52d234f3fbf38f14fc861",
       "files": [
         {
           "path": "LICENSE",
@@ -948,8 +948,8 @@
         },
         {
           "path": "index.js",
-          "size": 13021,
-          "sha256": "8fe39acd988f3443debc2b71eae13138af096699149b7b31cb52132e01e09700"
+          "size": 15433,
+          "sha256": "24351bc045e6c3d01e3ccbd4e8ed7c02815b3813f3f44df7a0d4a1a16de687e7"
         },
         {
           "path": "mcp.json",
@@ -959,7 +959,7 @@
         {
           "path": "plugin.json",
           "size": 9941,
-          "sha256": "6421d4fe42f8a8175926e7dc73efea282cd074c097126f0036eb5d279569e500"
+          "sha256": "24b3d66d6cc683f583346a24dfb1706ee8ff2c67aad594fcb56475276e21ddaa"
         },
         {
           "path": "requirements.lock",
@@ -968,20 +968,20 @@
         },
         {
           "path": "tools/library.py",
-          "size": 11981,
-          "sha256": "3e1bdb5ad0819ad947dfd83eef20c03153512ee27455fdde67e44eb0d79ad29a"
+          "size": 12572,
+          "sha256": "9edb270e3c7b50e1437b1416459573f72040e5fd0e451de14e190617fee3da2f"
         },
         {
           "path": "tools/server.py",
-          "size": 6077,
-          "sha256": "870507bd16bb23de7d59c429a6b5a3b088b846e3d34172c1d9a0e7d5b0aa165b"
+          "size": 6201,
+          "sha256": "bd4f962081462a0fe37d93fcd33c880d0f0dd7086d1f982c8de6bb57e85cd5de"
         }
       ]
     },
     {
       "id": "memory",
       "name": "记忆 Plus",
-      "version": "2.10.2",
+      "version": "2.10.3",
       "description": "为统一记忆提供自动召回、人物画像、主题知识、常驻记忆、技能学习和公开资料查证。",
       "category": "assistant",
       "main": "index.js",
@@ -1027,7 +1027,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "7392916bb57c738210b6688ddfcad6fc80177dbe",
+      "ref": "b2d563242618fc3d78a52d234f3fbf38f14fc861",
       "files": [
         {
           "path": "README.md",
@@ -1096,8 +1096,8 @@
         },
         {
           "path": "lib/features/channels/channel-dream-analysis.cjs",
-          "size": 15202,
-          "sha256": "2644fed9d4f9da2b1c32e4f8621f252cf740848859e556013fcecb3d11b37347"
+          "size": 15451,
+          "sha256": "db2fb4c87d7de23b02dc120ededcae3f16c40b8eeede28f7af6c513141020ea8"
         },
         {
           "path": "lib/features/channels/channel-dream-coordinator.cjs",
@@ -1202,7 +1202,7 @@
         {
           "path": "plugin.json",
           "size": 17553,
-          "sha256": "dede8e9d88d526b5815cb594fb3126c2271c28b1399772b58e199319203217a6"
+          "sha256": "6d38d331ea55b8fb049a8a5d2be9207c9378b2b6b6b17ec452ae6c3c2ca087ae"
         },
         {
           "path": "process.cjs",
@@ -1376,8 +1376,8 @@
         },
         {
           "path": "unified-fork-organizer.cjs",
-          "size": 20043,
-          "sha256": "6a81231c6dd9dab8c01ed64ae5266123027b7cfbc916dcd8a37d930c51a1b68f"
+          "size": 20055,
+          "sha256": "61aedf5aa7bef4e98b0bbd46771b15c6f47d389c2eab512e59cbda57b2246a33"
         },
         {
           "path": "unified-fork-retries.cjs",
@@ -1600,7 +1600,7 @@
     {
       "id": "random-toolbox",
       "name": "随机工具箱",
-      "version": "1.0.5",
+      "version": "1.0.6",
       "description": "抛硬币、随机数、选项抽取和群成员抽取",
       "category": "entertainment",
       "main": "index.js",
@@ -1625,24 +1625,24 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "de31586d53e2fa7a5d3a90236eed056b63d9e810",
+      "ref": "b2d563242618fc3d78a52d234f3fbf38f14fc861",
       "files": [
         {
           "path": "index.js",
-          "size": 4027,
-          "sha256": "48fdc0e98c62b32e2da85c81b1e4fcc944f98fd4d4c9bce35b3113ef5b994b0c"
+          "size": 3824,
+          "sha256": "aa926dc02a451446b3dd21996ca8e0992b0155ecd153c57cc3244f4c1157001a"
         },
         {
           "path": "plugin.json",
           "size": 3117,
-          "sha256": "f5492b2d4abb10164268a6a6b86d1791c1e65e3712940bb8b50dc8086e4641c4"
+          "sha256": "eda7db9408da875b12b11e62c21ed0b5b4d3ac7024a66b431e0bceca9ca0e756"
         }
       ]
     },
     {
       "id": "search",
       "name": "搜索",
-      "version": "0.3.6",
+      "version": "0.3.7",
       "description": "搜索并核对网页资料、按描述找参考图，或用聊天图片查出处。",
       "category": "utility",
       "main": "index.js",
@@ -1673,7 +1673,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "c309d7ade9a9e3a55ea2d5d14406bf4bd804b21a",
+      "ref": "b2d563242618fc3d78a52d234f3fbf38f14fc861",
       "files": [
         {
           "path": "README.md",
@@ -1682,13 +1682,13 @@
         },
         {
           "path": "index.js",
-          "size": 39103,
-          "sha256": "dc9e430be911b0247f3161fee3eb0d3839855af533849a5b6a0dfa1270b4535f"
+          "size": 40541,
+          "sha256": "efc6606099eb1504a70bef74fcf6c4069cff8765eb4902244696c027839087ca"
         },
         {
           "path": "plugin.json",
           "size": 15260,
-          "sha256": "9d79b38a8b7b98b40fdbbf1ab78a48214e00bb28c700cabe63f62bc24d106f5a"
+          "sha256": "034ee8462c16ac20deaf0ffac296295abf1e7ff28b95483e919f91ce2783ad85"
         },
         {
           "path": "skills/search/SKILL.md",
@@ -1700,7 +1700,7 @@
     {
       "id": "tool-workshop",
       "name": "工具工坊",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "description": "让 Bot 编写、试运行并保存可重复调用的 JavaScript 工具。",
       "category": "utility",
       "main": "index.js",
@@ -1731,34 +1731,34 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "de31586d53e2fa7a5d3a90236eed056b63d9e810",
+      "ref": "b2d563242618fc3d78a52d234f3fbf38f14fc861",
       "files": [
         {
           "path": "README.md",
-          "size": 3418,
-          "sha256": "4eafc3b42a899dd05ad0727a6c29fd20f668ac6767880bc7dc4740f87b03169a"
+          "size": 3432,
+          "sha256": "7599118ace77a0fd0bbe4e06c5c2dc92eec55cfac6ecb045d9a338b37172104c"
         },
         {
           "path": "index.js",
-          "size": 12593,
-          "sha256": "8113854df3df98f0e1f6f534ae96e73e6ae24436fc093d7dec61ecc5e503ae3c"
+          "size": 13270,
+          "sha256": "ee4ac020d0d1ac839a978f0790bbf085fedad0c6b4258afc021d035b86cfb402"
         },
         {
           "path": "plugin.json",
           "size": 6280,
-          "sha256": "80065f5c74218596d1eafffd91c5b927fa566971fb752ca56c63eafb537852ad"
+          "sha256": "9a8612002e540f911244a196ce311e246d234f8bc753b88b5119e2539586ae5a"
         },
         {
           "path": "skills/tool-workshop/SKILL.md",
-          "size": 5499,
-          "sha256": "c5ca51963f7d4dacc9cd5ed0ff3a1e1ddbe91c1c188122305371249b082de9d4"
+          "size": 5520,
+          "sha256": "9eef207372b68c63af027ed7d33160861b8266613e7bf561ed6ca00569c57ca7"
         }
       ]
     },
     {
       "id": "watch",
       "name": "Watch 视频阅读",
-      "version": "0.12.1",
+      "version": "0.12.2",
       "description": "在线读取视频或音频，字幕优先，无字幕时本地转写；支持聊天附件、直链、本地媒体和按时间补看。",
       "category": "utility",
       "main": "index.js",
@@ -1787,7 +1787,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "a19aaae7cd71323b7b9d9d59e82ef5dd3952fba0",
+      "ref": "b2d563242618fc3d78a52d234f3fbf38f14fc861",
       "files": [
         {
           "path": "README.md",
@@ -1801,8 +1801,8 @@
         },
         {
           "path": "index.js",
-          "size": 22458,
-          "sha256": "39b78b3d7270b38f540ccff1c3bd85aa676fa794e8807deb15e411889d9b70c7"
+          "size": 24069,
+          "sha256": "909cc9b8a207d4d41c63c72c1cca0195e0ee5e56f65120cafc934e570d9c747a"
         },
         {
           "path": "mcp.json",
@@ -1812,7 +1812,7 @@
         {
           "path": "plugin.json",
           "size": 15127,
-          "sha256": "7b6da09a578708a6ac30711e8779ab6d9a1680b039a55265fce1d46f3e15d67b"
+          "sha256": "ca7ab909e4809c8888d08392566bf09b849591bfe2bec2d6639d76f92b01488c"
         },
         {
           "path": "requirements-asr.txt",
@@ -1851,8 +1851,8 @@
         },
         {
           "path": "tools/common.py",
-          "size": 8467,
-          "sha256": "e252b5b1f9f7f926909b0b516f970f53150b890ffe8fe44b8dcdecd3bdae7867"
+          "size": 8813,
+          "sha256": "2a81caea01e967373701dfe4ef563cbfbe1e633bd704f606b26aac64e489ee0f"
         },
         {
           "path": "tools/download.py",
@@ -1871,28 +1871,28 @@
         },
         {
           "path": "tools/jobs.py",
-          "size": 22683,
-          "sha256": "0c6f65916207aac607557ac5624b972e36e78b79fcf94cbf89d81774e9723e5e"
+          "size": 22915,
+          "sha256": "86753f3b164e52d57843e9e06db516bda4e26e5cf7563c8ea4dde0ba84c062d0"
         },
         {
           "path": "tools/media.py",
-          "size": 35899,
-          "sha256": "b225ad9b7062b30edaf6432eb341dacbda5fea681695ad6929874f52744e0d2c"
+          "size": 36040,
+          "sha256": "b3e55fb8742ae52deddacb9bc4c563b65b8a58ccc6aeafeef761513d0395b38d"
         },
         {
           "path": "tools/media_bridge.py",
-          "size": 5879,
-          "sha256": "b5b5a7c50cde4b181b6bdc7e50fe1ccdf903b9bc4c1559dec454b7c49bd15b78"
+          "size": 6010,
+          "sha256": "be0d3a8da839e67780bca27c3707a6aa56a0a8da34031bd5392e020b6db85070"
         },
         {
           "path": "tools/preview.py",
-          "size": 9233,
-          "sha256": "6321a3d99ba2dded34c32a164793308dd2babbfa22c226d769340a038f3b0525"
+          "size": 9555,
+          "sha256": "a0cb8dbd7ef6e84ebb1d56a68acb469eed860bfd0aa80e0d43cda27f3b6fb7ca"
         },
         {
           "path": "tools/server.py",
-          "size": 16594,
-          "sha256": "fc4d9a78c3e451d8cf4b936b976b180974129d3ecb38979c2c158109bc857b3e"
+          "size": 16748,
+          "sha256": "fc30b25d3547ec2b81d622c1b439975dab3ac05b657a0f22cf6bfb1c96399624"
         },
         {
           "path": "tools/setup_asr.py",
