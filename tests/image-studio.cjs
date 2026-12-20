@@ -229,6 +229,32 @@ function fixture(config = {}, input = {}) {
   await assert.rejects(draw(fx.ctx), error => error.code === "PLUGIN_PUBLIC_ERROR" && error.message === "画图服务返回了失败状态。"); assert.equal(fx.requests.length, 1);
   fx = fixture(); fx.state.chunks = ['data: {"type":"response.failed","response":{"error":{"code":"insufficient_quota"}}}\n\n'];
   await assert.rejects(draw(fx.ctx), error => error.code === "PLUGIN_PUBLIC_ERROR" && error.message === "画图服务报告可用额度不足。");
+  const failure = "画图服务返回了失败状态。";
+  const rejected = { code: "image_generation_user_error", param: "images[0].image_url", message: "fixture-secret" };
+  const diagnostic = { upstreamCode: rejected.code, upstreamParam: rejected.param };
+  for (const [payload, message, details] of [
+    [{ type: "error", ...rejected }, failure, diagnostic],
+    [{ type: "response.failed", response: { error: rejected } }, failure, diagnostic],
+    [{ status: "failed", error: rejected }, failure, diagnostic],
+    [{ type: "error", error: { code: "moderation_blocked", param: "prompt" } },
+      "画图服务因内容策略拒绝了请求。", { upstreamCode: "moderation_blocked", upstreamParam: "prompt" }],
+    [{ type: "error", error: { code: "content_policy_violation", param: "prompt" } },
+      "画图服务因内容策略拒绝了请求。", { upstreamCode: "content_policy_violation", upstreamParam: "prompt" }],
+    [{ type: "error", code: "fixture-secret", param: "data:image/png;base64,fixture-secret" }, failure, undefined],
+    [{ status: "failed" }, failure, undefined],
+  ]) {
+    fx = fixture();
+    const raw = JSON.stringify(payload);
+    fx.state.chunks = payload.type ? ["data: " + raw.slice(0, 12), raw.slice(12) + "\n\n"] : [raw];
+    await assert.rejects(draw(fx.ctx), error => {
+      assert.deepEqual(error.details && plain(error.details), details);
+      return error.code === "PLUGIN_PUBLIC_ERROR" && error.message === message;
+    });
+    assert.equal(fx.requests.length, 1); assert.equal(fx.closes.length, 1); assert.equal(fx.stored.length, 0);
+  }
+  fx = fixture({ provider: "compatible-images", compatibleBaseUrl: "https://image.example/v1", compatibleImageModel: "custom" });
+  fx.state.payload = { status: "failed", error: rejected };
+  await assert.rejects(draw(fx.ctx), error => error.message === failure && error.details === undefined);
   fx = fixture(); fx.state.chunks = ["x".repeat(8 * 1024 * 1024 + 1)]; await assert.rejects(draw(fx.ctx), /过大/); assert.equal(fx.closes.length, 1);
   fx = fixture(); fx.state.payload = { data: [{ b64_json: "AAAA" }] }; await assert.rejects(draw(fx.ctx), /有效/); assert.equal(fx.stored.length, 0);
   fx = fixture(); const tooManyPixels = Buffer.from(png, "base64"); tooManyPixels.writeUInt32BE(100000, 16); tooManyPixels.writeUInt32BE(100000, 20);

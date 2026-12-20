@@ -19,7 +19,9 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     if (error.status === 400) upstreamRejection = error.details;
     return reportRuntimeError(error, context);
   };
-  diagnostics.setRuntimeDiagnostics({ record(level, event, details) { rows.push({ level, event, code: details.code, message: details.message }); } });
+  diagnostics.setRuntimeDiagnostics({ record(level, event, { code, message, upstreamCode, upstreamParam }) {
+    rows.push({ level, event, code, message, upstreamCode, upstreamParam });
+  } });
   try {
     const channel = { id: "images", enabled: true, config: { ownerUsers: ["owner"], modelId: "signed-in" } };
     const store = { root, data: { channels: [channel], models: [{ id: "signed-in", name: "Logged-in model", provider: "codex", modelName: "gpt-6.1-terra", codexProfileId: "profile-fixture", enabled: true }],
@@ -81,6 +83,9 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
         }
         if (body.prompt === "denied") return Response.json({ error: { message: "fixture-key" } }, { status: 429 });
         if (body.prompt === "rejected size") return Response.json({ error: { code: "unsupported_value", param: "size", message: "fixture-key" } }, { status: 400 });
+        if (body.prompt === "stream failure") return new Response(
+          'data: {"type":"error","code":"image_generation_user_error","param":"images[0].image_url","message":"fixture-key"}\n\n',
+          { status: 200, headers: { "content-type": "text/event-stream" } });
         if (body.prompt === "animated") {
           assert.equal(body.model, "gpt-image-2.6-flare"); assert.equal(body.output_format, "gif");
           assert.equal(body.frame_count, 2); assert(!("stream" in body)); assert(!("partial_images" in body));
@@ -237,6 +242,10 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     assert.equal(receipt?.cardError, failureText);
     assert.equal(receipt?.publicError, failureText, "the chat event and desktop card receive the same safe reason");
     await runtime.stopCompletionNotifications();
+    const streamFailure = await finish({ prompt: "stream failure" }, "stream-failure", "failed", owner);
+    assert.equal(streamFailure.error, "画图服务返回了失败状态。");
+    assert(rows.some(row => row.code === "PLUGIN_PUBLIC_ERROR" && row.upstreamCode === "image_generation_user_error"
+      && row.upstreamParam === "images[0].image_url" && !row.message.includes("fixture-key")));
     let denied = await runtime.runNativePluginTool(tool, { action: "start", requestKey: "denied", input: { prompt: "denied" } }, context);
     for (let i = 0; denied.status === "running" && i < 500; i++) { await delay(20); denied = await runtime.runPluginTool({ action: "status", pluginId: plugin.id, jobId: denied.id }, context); }
     assert.equal(denied.status, "failed"); assert(!JSON.stringify(denied).includes("fixture-key"));

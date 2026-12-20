@@ -145,6 +145,14 @@ function normalizeApiKey(value, compatible) {
 const publicError = message => Object.assign(new Error(message), { code: "PLUGIN_PUBLIC_ERROR" });
 // Provider messages can echo prompts, image data and credentials. Project only known diagnostics.
 function providerReason(error) {
+  // A field like "prompt" can accompany a more specific rejection.
+  switch (error?.code) {
+    case "model_not_found": return "画图服务未找到所选模型";
+    case "insufficient_quota": return "画图服务报告可用额度不足";
+    case "moderation_blocked":
+    case "content_policy_violation": return "画图服务因内容策略拒绝了请求";
+    case "invalid_image": return "画图服务报告输入图片无效";
+  }
   const fields = ["size", "quality", "background", "output_format", "frame_count", "frame_duration_ms", "model",
     "images", "image", "input", "prompt", "stream", "partial_images", "n"];
   // Some compatible endpoints identify the field only in their standard validation message.
@@ -157,13 +165,7 @@ function providerReason(error) {
     if (error.code === "unsupported_value" || error.code === "invalid_value" || phrase === "invalid value for") return `画图服务不接受本次 ${param} 的取值`;
     return `画图服务拒绝了参数 ${param}`;
   }
-  switch (error?.code) {
-    case "model_not_found": return "画图服务未找到所选模型";
-    case "insufficient_quota": return "画图服务报告可用额度不足";
-    case "content_policy_violation": return "画图服务因内容策略拒绝了请求";
-    case "invalid_image": return "画图服务报告输入图片无效";
-    default: return "";
-  }
+  return "";
 }
 async function readRejection(ctx, id) {
   let body = "";
@@ -178,12 +180,14 @@ async function readRejection(ctx, id) {
     }
   } catch { ctx.signal?.throwIfAborted(); }
 }
-function upstreamErrorDetails(error) {
-  const { code, param } = error || {};
+function withUpstreamDetails(error, rejection, official) {
+  if (!official || !rejection) return error;
+  const { code, param } = rejection;
   const details = {};
   if (typeof code === "string" && /^[a-z][a-z0-9_]{0,99}$/i.test(code)) details.upstreamCode = code;
   if (typeof param === "string" && param.length <= 160 && /^[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*|\[\d{0,6}\])*$/i.test(param)) details.upstreamParam = param;
-  return details;
+  if (Object.keys(details).length) error.details = details;
+  return error;
 }
 function statusError(status, reason, binary) {
   if (binary) return publicError(`下载画图结果失败（HTTP ${status}）。`);
@@ -197,18 +201,15 @@ async function readHttp(ctx, url, options, binary = false, mode = "image") {
   check(ctx);
   await currentDrawConfig(ctx, mode);
   const stream = await ctx.api.openStream(https(url), { ...options, encoding: binary ? "base64" : "text", redirect: "error", timeoutMs: 120000 });
+  const official = url.startsWith("https://api.openai.com/");
   try {
     if (!(stream.status >= 200 && stream.status < 300)) {
       const rejection = binary ? undefined : await readRejection(ctx, stream.id);
       const error = statusError(stream.status, providerReason(rejection), binary);
       error.status = stream.status;
-      if (rejection && url.startsWith("https://api.openai.com/")) {
-        const details = upstreamErrorDetails(rejection);
-        if (Object.keys(details).length) error.details = details;
-      }
-      throw error;
+      throw withUpstreamDetails(error, rejection, official);
     }
-    const limits = await transferLimits(ctx), parts = [], response = binary ? null : imageResponse(limits.response);
+    const limits = await transferLimits(ctx), parts = [], response = binary ? null : imageResponse(limits.response, official);
     let total = 0;
     while (true) {
       check(ctx);
@@ -230,14 +231,15 @@ async function readHttp(ctx, url, options, binary = false, mode = "image") {
 function base64Size(data) {
   return data.length / 4 * 3 - (data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0);
 }
-function imageResponse(maximum) {
+function imageResponse(maximum, official) {
   let final, finishedImage, item, format, pending = "", pendingBytes = 0;
   const apply = value => {
     if (!value || typeof value !== "object") throw Error("画图服务响应格式无效");
     if (value.type === "response.incomplete") throw publicError("画图服务返回的结果不完整。");
     if (value.error || value.type === "error" || value.type === "response.failed" || value.status === "failed") {
-      const reason = providerReason(value.error || value.response?.error || value);
-      throw publicError(reason ? reason + "。" : "画图服务返回了失败状态。");
+      const rejection = value.error || value.response?.error || value;
+      const reason = providerReason(rejection);
+      throw withUpstreamDetails(publicError(reason ? reason + "。" : "画图服务返回了失败状态。"), rejection, official);
     }
     if (value.type === "response.completed") final = value.response;
     if (value.type === "response.output_item.done" && value.item?.type === "image_generation_call") item = value.item;
