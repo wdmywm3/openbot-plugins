@@ -46,7 +46,8 @@ def read_media(jobs, args):
     if status["status"] in {"queued", "running", "cancelling"}:
         return {"status": "running" if status["status"] == "cancelling" else status["status"], "jobId": job_id}
     if status["status"] != "ready":
-        return {"status": "failed", "error": status.get("stage", "Watch 读取失败"), "jobId": job_id}
+        return {"status": "failed", "error": status.get("stage", "Watch 读取失败"), "jobId": job_id,
+                **({"failure": status["error"]} if status.get("error", {}).get("code") not in (None, "WATCH_TOOL_ERROR") else {})}
     result = status["result"]
     start, end = desired["start_seconds"], desired["end_seconds"]
     actual = result["range"]

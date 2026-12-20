@@ -348,7 +348,7 @@ class QueueTests(unittest.TestCase):
         calls = []
         def broken(*args):
             calls.append(1)
-            raise WatchError("fixture unavailable")
+            raise WatchError("fixture unavailable", "WATCH_PREVIEW_HTTP", 429)
         jobs = self.make(broken)
         args = {"kind": "frames", "url": "https://youtu.be/abcdefghijk", "start": 0, "end": 10,
                 "namespace": "c" * 64, "request_id": "failure"}
@@ -357,6 +357,7 @@ class QueueTests(unittest.TestCase):
         failed = read_media(jobs, args)
         self.assertEqual(failed["status"], "failed")
         self.assertIn("fixture unavailable", failed["error"])
+        self.assertEqual(failed["failure"], {"code": "WATCH_PREVIEW_HTTP", "status": 429})
         self.assertEqual(calls, [1])
 
 

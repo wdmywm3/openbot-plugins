@@ -28,6 +28,9 @@ readline.createInterface({ input: process.stdin }).on("line", async line => {
     if (result.image) { content.push({ type: "image", mimeType: result.mimeType, data: result.image }); delete result.image; }
     content.push({ type: "text", text: JSON.stringify(result) });
     send(msg.id, { content });
-  } catch (error) { send(msg.id, { isError: true, content: [{ type: "text", text: JSON.stringify({ message:String(error.message).slice(0,500), code:error.code || "DEVICE_OPERATION_FAILED", beforeDispatch:error.beforeDispatch === true }) }] }); }
-  finally { active.delete(msg.id); }
+  } catch (error) {
+    const detail = { message: String(error.message).slice(0, 500), code: error.code || "DEVICE_OPERATION_FAILED", beforeDispatch: error.beforeDispatch === true };
+    send(msg.id, { isError: true, structuredContent: { error: { code: detail.code, beforeDispatch: detail.beforeDispatch } },
+      content: [{ type: "text", text: JSON.stringify(detail) }] });
+  }
 });

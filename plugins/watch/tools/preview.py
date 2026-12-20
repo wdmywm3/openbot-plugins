@@ -62,11 +62,13 @@ class PreviewClient:
                     chunks.append(chunk)
                 return b"".join(chunks)
         except urllib.error.HTTPError as error:
-            if error.code in (412, 429):
-                raise WatchError("平台暂时限制预览访问，请稍后再试") from None
-            raise WatchError("平台预览暂不可用") from None
-        except (urllib.error.URLError, OSError):
-            raise WatchError("平台预览暂不可用") from None
+            error.close()
+            message = "平台暂时限制预览访问，请稍后再试" if error.code in (412, 429) else "平台预览暂不可用"
+            raise WatchError(message, "WATCH_PREVIEW_HTTP", error.code) from None
+        except (urllib.error.URLError, OSError) as error:
+            if isinstance(getattr(error, "reason", error), TimeoutError):
+                raise WatchError("连接平台预览超时", "WATCH_PREVIEW_TIMEOUT") from None
+            raise WatchError("无法连接平台预览", "WATCH_PREVIEW_CONNECTION") from None
 
 
 def timeline(snapshot, duration, fetch):
@@ -178,6 +180,6 @@ def read_preview(args, fetch=None):
                          + "请求与实际秒数：" + json.dumps(mappings, ensure_ascii=False)
                          + "；细节或连续动作不足时再读取原视频相关片段。"}
     except WatchError as error:
-        return {"status": "unavailable", "reason": str(error)}
+        return {"status": "unavailable", "reason": str(error), **({"failure": error.fields()} if error.code != "WATCH_TOOL_ERROR" else {})}
     except (ValueError, TypeError, KeyError, IndexError, OSError, Image.DecompressionBombError):
         return {"status": "unavailable", "reason": "未取得该分P与区间的有效预览，可按需读取原视频画面"}

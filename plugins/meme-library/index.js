@@ -76,7 +76,7 @@ async function retrievalStatus(ctx, config = {}) {
 }
 async function engine(ctx, input, timeoutMs = 120000) {
   const out = await ctx.api.callTool({ pluginId: ctx.plugin.id, pluginServer: "engine", name: "sticker_engine", arguments: input, timeoutMs });
-  if (out.isError) throw Error(out.content?.find(p => p.type === "text")?.text || "表情处理失败");
+  if (out.isError || out.success === false) throw serviceFailure(out, "MEME_ENGINE_FAILED", "表情处理失败", out.content?.find(p => p.type === "text")?.text);
   return out.structuredContent || JSON.parse(out.content.find(p => p.type === "text").text);
 }
 async function transfer(ctx, ref) {
@@ -1015,11 +1015,11 @@ async function resolveNumbers(ctx, content, images) {
     const [, searchId, serial, variant] = match;
     if (!records.has(searchId)) records.set(searchId, await searchRecord(ctx, searchId));
     const data = records.get(searchId)?.value.data;
-    if (!ctx.hook?.requestId || data?.requestId !== ctx.hook.requestId) throw Error("这次表情搜索结果已失效，请重新搜索");
+    if (!ctx.hook?.requestId || data?.requestId !== ctx.hook.requestId) throw Object.assign(Error("这次表情搜索结果已失效，请重新搜索"), { code: "MEME_SEARCH_EXPIRED" });
     const candidate = data.candidates?.find(item => item.number === Number(serial));
     if (!candidate) throw Error("这个表情编号不在本次搜索结果中");
     const published = variant ? data.rendered?.[`${serial}:${variant}`] : candidate.url;
-    if (!published) throw Error(variant ? "这次填字结果不可用，请重新填字" : "这张表情需要先填字");
+    if (!published) throw Object.assign(Error(variant ? "这次填字结果不可用，请重新填字" : "这张表情需要先填字"), { code: variant ? "MEME_RENDER_EXPIRED" : "MEME_TEXT_REQUIRED" });
     urls.set(url, published);
   }
   return urls.size ? content.replace(replyImage, (markup, url) => urls.has(url) ? `${markup.slice(0, -url.length - 1)}${urls.get(url)})` : markup) : content;
@@ -1209,3 +1209,27 @@ module.exports.messageReceived = async ctx => {
   }
 };
 module.exports._test = { descriptions, indexText, textIndex, textScores, visible, isRoleSticker, usableRef, parseAnalysis, ingest, processItem, search };
+
+// BEGIN SHARED TOOL ERRORS
+// Only bundled workers may supply a human-readable explanation. External
+// services have no control over the message or the plugin's error code.
+function serviceFailure(response, code, title, workerText = "") {
+  const error = response?.structuredContent?.error;
+  const details = {}, reasons = [];
+  const status = error?.status, upstream = error?.code, param = error?.param;
+  const http = Number.isInteger(status) && status >= 400 && status <= 599;
+  const sensitive = value => /\bgh[pousr]_[a-z0-9_]{12,}/i.test(value);
+  if (http) reasons.push("HTTP " + status);
+  if (Number.isSafeInteger(upstream) || typeof upstream === "string" && /^[a-z][a-z0-9_]{0,99}$/i.test(upstream) && !sensitive(upstream)) {
+    details.upstreamCode = upstream;
+    reasons.push("错误码 " + upstream);
+  }
+  if (typeof param === "string" && param.length <= 160 && /^[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*|\[\d{0,6}\])*$/i.test(param) && !sensitive(param)) {
+    details.upstreamParam = param;
+    reasons.push("参数 " + param);
+  }
+  const explanation = typeof workerText === "string" && workerText.trim().slice(0, 600);
+  const message = explanation || title + (reasons.length ? "（" + reasons.join("，") + "）。" : "。");
+  return Object.assign(new Error(message), { code, ...(http ? { status } : {}), ...(reasons.length ? { details } : {}) });
+}
+// END SHARED TOOL ERRORS

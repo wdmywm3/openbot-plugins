@@ -62,6 +62,8 @@ def call(library, name, args):
         value = library.entries(args.get("offset", 0), args.get("limit", 16))
     elif name == "memewiki_lookup":
         value = library.lookup(args["query"], args.get("online", False))
+        if value.get("unavailable"):
+            return tool_error(message="读取线上词库失败。", **value["error"])
     elif name == "memewiki_sync_step":
         value = library.sync_step()
     else:

@@ -10,10 +10,20 @@ const object = value => value && typeof value === "object" && !Array.isArray(val
 const copy = value => JSON.parse(JSON.stringify(value));
 const canonical = value => Array.isArray(value) ? value.map(canonical) : object(value)
   ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
-const fail = message => { throw new Error(message); };
+const fail = (message, code = "WORKSHOP_ERROR") => { throw Object.assign(new Error(message), { code }); };
 const bytes = value => { let size = 0; for (const char of String(value)) { const point = char.codePointAt(0); size += point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4; } return size; };
+function checkBytes(value, limit, title, hint = "") {
+  const actual = bytes(value);
+  if (actual > limit) fail(`${title}为 ${actual} 字节，最多允许 ${limit} 字节。${hint}`, "WORKSHOP_BYTE_LIMIT");
+}
+function toolCode(value) {
+  if (typeof value !== "string" || !value.trim()) fail("工具代码不能为空。");
+  const code = value.trim();
+  checkBytes(value.length > MAX_CODE_BYTES ? value : code, MAX_CODE_BYTES, "工具代码");
+  return code;
+}
 function privateOwner(ctx) {
-  if (ctx.principal?.role !== "owner" || ctx.principal?.messageType !== "private") fail("工具工坊仅限实例主人私聊使用");
+  if (ctx.principal?.role !== "owner" || ctx.principal?.messageType !== "private") fail("工具工坊仅限实例主人私聊使用", "WORKSHOP_ACCESS_DENIED");
   ctx.signal?.throwIfAborted();
 }
 function validId(id) { if (typeof id !== "string" || !/^[a-z][a-z0-9-]{0,47}$/.test(id)) fail("工具 ID 应以小写字母开头，只含小写字母、数字和短横线，最多 48 字符"); return id; }
@@ -35,7 +45,7 @@ function validateSchema(schema) {
     } else if (rule.type === "array") { if (!object(rule.items)) fail("数组参数需要 items"); walk(rule.items, depth + 1); }
   }
   walk(schema, 0); if (schema.type !== "object") fail("工具参数顶层必须是 object");
-  if (bytes(JSON.stringify(schema)) > 12000) fail("参数规则超过 12 KiB");
+  checkBytes(JSON.stringify(schema), 12000, "参数规则");
   return copy(schema);
 }
 function validateInput(schema, input, label = "input", depth = 0) {
@@ -49,10 +59,12 @@ function validateInput(schema, input, label = "input", depth = 0) {
     for (const key of schema.required || []) if (!own(input, key)) fail(`${label}.${key} 为必填参数`);
     for (const [key, value] of Object.entries(input)) { if (!own(schema.properties, key)) fail(`${label}.${key} 未声明`); validateInput(schema.properties[key], value, `${label}.${key}`, depth + 1); }
   } else if (schema.type === "array") {
-    if (input.length > (schema.maxItems ?? 1000) || input.length < (schema.minItems ?? 0)) fail(`${label} 数量超出范围`);
+    if (input.length > (schema.maxItems ?? 1000) || input.length < (schema.minItems ?? 0)) fail(`${label} 有 ${input.length} 项，允许 ${schema.minItems ?? 0} 至 ${schema.maxItems ?? 1000} 项。`);
     input.forEach((value, index) => validateInput(schema.items, value, `${label}[${index}]`, depth + 1));
-  } else if (schema.type === "string" && (input.length < (schema.minLength ?? 0) || input.length > (schema.maxLength ?? 65536))) fail(`${label} 长度超出范围`);
-  else if (["integer", "number"].includes(schema.type) && (input < (schema.minimum ?? -Infinity) || input > (schema.maximum ?? Infinity))) fail(`${label} 数值超出范围`);
+  } else if (schema.type === "string" && (input.length < (schema.minLength ?? 0) || input.length > (schema.maxLength ?? 65536))) fail(`${label} 长度为 ${input.length}，允许 ${schema.minLength ?? 0} 至 ${schema.maxLength ?? 65536}。`);
+  else if (["integer", "number"].includes(schema.type) && (input < (schema.minimum ?? -Infinity) || input > (schema.maximum ?? Infinity))) {
+    fail(input < schema.minimum ? `${label} 不能小于 ${schema.minimum}。` : `${label} 不能大于 ${schema.maximum}。`);
+  }
 }
 function registry(value) {
   const state = value && value.version === 1 && Array.isArray(value.tools) ? copy(value) : { version: 1, tools: [] };
@@ -70,12 +82,12 @@ function nextClock(state, key) {
 async function update(ctx, change) {
   return ctx.api.updateState(STATE_KEY, value => {
     const state = registry(value); change(state);
-    if (bytes(JSON.stringify(state)) > MAX_STATE_BYTES) fail("工具保存空间已满，请移除不用的工具");
+    checkBytes(JSON.stringify(state), MAX_STATE_BYTES, "工具保存内容", "请移除不用的工具。");
     return state;
   }, "chat");
 }
 function find(state, id) { const row = state.tools.find(item => item.id === id); if (!row) fail("没有找到这个工具，请先 list"); return row; }
-function matchRevision(row, revision) { if (!Number.isInteger(revision) || revision !== row.revision) fail("工具版本已变化，请先 read 并使用当前 revision"); }
+function matchRevision(row, revision) { if (!Number.isInteger(revision) || revision !== row.revision) fail("工具版本已变化，请先 read 并使用当前 revision", "WORKSHOP_REVISION_CONFLICT"); }
 function checkCapabilities(ctx, capabilities) {
   if (!Array.isArray(capabilities) || capabilities.length > 3 || new Set(capabilities).size !== capabilities.length
     || capabilities.some(value => !["request", "modelRequest", "assets"].includes(value))) fail("工具只支持可选的 request、modelRequest 和 assets 能力");
@@ -89,7 +101,7 @@ async function execute(ctx, draft, input, timeoutMs) {
   checkCapabilities(ctx, draft.capabilities);
   if (typeof ctx.api.runScript !== "function") fail("当前 OpenBot 版本不支持运行工具，请升级");
   const value = input ?? {};
-  if (bytes(JSON.stringify(value)) > 60000) fail("工具输入超过 60 KiB");
+  checkBytes(JSON.stringify(value), 60000, "工具输入");
   validateInput(draft.inputSchema, value);
   return ctx.api.runScript({ code: draft.code, input: value, capabilities: draft.capabilities,
     timeoutMs: timeoutMs ?? (draft.capabilities.includes("modelRequest") ? 180000 : 3000) });
@@ -103,8 +115,7 @@ module.exports.manage = async function manage(ctx) {
   if (input.action === "read") return copy(find(state, id));
   if (input.action === "draft") {
     const draft = { title: boundedText(input.title, 80, "名称"), description: boundedText(input.description, 500, "说明"),
-      code: boundedText(input.code, MAX_CODE_BYTES, "代码"), inputSchema: validateSchema(input.inputSchema), capabilities: input.capabilities ?? [] };
-    if (bytes(draft.code) > MAX_CODE_BYTES) fail("工具代码超过 48 KiB");
+      code: toolCode(input.code), inputSchema: validateSchema(input.inputSchema), capabilities: input.capabilities ?? [] };
     checkCapabilities(ctx, draft.capabilities);
     const next = await update(ctx, value => {
       let row = value.tools.find(item => item.id === id);
@@ -117,7 +128,8 @@ module.exports.manage = async function manage(ctx) {
   if (input.action === "test") {
     let expected;
     if (input.expectedJson !== undefined) {
-      if (typeof input.expectedJson !== "string" || bytes(input.expectedJson) > 60000) fail("预期结果应为最多 60 KiB 的 JSON 文本");
+      if (typeof input.expectedJson !== "string") fail("预期结果应为 JSON 文本。");
+      checkBytes(input.expectedJson, 60000, "预期结果");
       try { expected = JSON.parse(input.expectedJson); } catch { fail("预期结果不是有效 JSON"); }
     }
     const started = await update(ctx, value => {

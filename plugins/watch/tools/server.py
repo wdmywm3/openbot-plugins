@@ -136,10 +136,12 @@ def call(jobs, name, args):
             return result(value, content)
         return result(jobs.transcript(args["job_id"], args.get("offset", 0), args.get("limit", 40)))
     except WatchError as exc:
-        return {"content": [{"type": "text", "text": str(exc)}], "isError": True}
+        error = exc.fields()
+        return {"content": [{"type": "text", "text": str(exc)}], "isError": True, "structuredContent": {"error": error}}
     except Exception as exc:
         print(f"Watch tool error: {type(exc).__name__}", file=sys.stderr, flush=True)
-        return {"content": [{"type": "text", "text": "读取记录不可用，请重新开始或检查插件数据。"}], "isError": True}
+        return {"content": [{"type": "text", "text": "读取记录不可用，请重新开始或检查插件数据。"}], "isError": True,
+                "structuredContent": {"error": {"code": "WATCH_RECORD_UNAVAILABLE"}}}
 
 
 def dispatch(jobs, message):

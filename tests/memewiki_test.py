@@ -75,6 +75,18 @@ class DictionaryTests(unittest.TestCase):
             self.assertFalse(self.library.lookup("测试未知词ZXQ", True)["found"])
             fetch.assert_called_once()
 
+    def test_outage_diagnostics(self):
+        for exc, code in [(TimeoutError(), "MEMEWIKI_TIMEOUT"), (ValueError("private"), "MEMEWIKI_RESPONSE"),
+                          (HTTPError("private", 503, "private", {}, None), "MEMEWIKI_HTTP_ERROR")]:
+            with patch("library.get_json", side_effect=exc):
+                result = dispatch(self.library, {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+                    "name": "memewiki_lookup", "arguments": {"query": "测试未知词ZXQ", "online": True}}})["result"]
+                self.assertTrue(result["isError"])
+                detail = result["structuredContent"]["error"]
+                self.assertEqual(detail["code"], code)
+                self.assertEqual(detail.get("status"), 503 if isinstance(exc, HTTPError) else None)
+                self.assertNotIn("private", json.dumps(result))
+
     def test_sync_keeps_snapshot_and_resumes(self):
         before = hashlib.sha256(self.library.base.read_bytes()).hexdigest()
         new = {"title": "新词ZXQ", "slug": "new", "content_html": "<h2>用法</h2><p>新词含义</p>"}

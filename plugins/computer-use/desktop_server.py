@@ -275,8 +275,8 @@ def encode(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode() + b"\n"
 
 
-def failure(message):
-    return {"isError": True, "content": [{"type": "text", "text": message[:1200]}]}
+def failure(message, code="DESKTOP_OPERATION_FAILED"):
+    return {"isError": True, "structuredContent": {"error": {"code": code}}, "content": [{"type": "text", "text": message[:1200]}]}
 
 
 def follow_parent(parent_pid):
@@ -365,7 +365,7 @@ async def serve():
             await worker.stop()
         except TimeoutError:
             await worker.stop()
-            send(request_id, failure("桌面驱动超时，操作结果未知，请重新观察。"))
+            send(request_id, failure("桌面驱动超时，操作结果未知，请重新观察。", "DESKTOP_TIMEOUT"))
         except Exception as exc:
             await worker.stop()
             send(request_id, failure(str(exc)))
@@ -397,7 +397,7 @@ async def serve():
             send(request_id, {"tools": [TOOL]})
         elif method == "tools/call" and params.get("name") == TOOL["name"]:
             if active and not active.done():
-                send(request_id, failure("桌面调用正在执行，请稍后再试。"))
+                send(request_id, failure("桌面调用正在执行，请稍后再试。", "DESKTOP_BUSY"))
             else:
                 try:
                     await worker.start()

@@ -32,34 +32,25 @@ module.exports.handle = async function handle({ command, args, principal, messag
   const useQq = !useGeneric && !!capabilities.qqActions?.includes("get_group_member_list");
   if (!useGeneric && !useQq) return { text: "当前实例无法读取群成员。" };
   const candidates = new Map();
+  const maxMembers = 5000, maxPages = 64;
   let cursor = "";
-  for (let page = 0; page < 64; page++) {
-    if (useGeneric) {
-      const result = await api.listGroupMembers(cursor ? { cursor } : {});
-      if (!Array.isArray(result?.members) || result.truncated) return { text: "未能读取完整群成员列表，请稍后重试。" };
-      for (const member of result.members) {
-        if (member?.userId) {
-          const userId = String(member.userId);
-          candidates.set(userId, { userId, name: String(member.name || userId) });
-        }
-      }
-      if (candidates.size > 5000) return { text: "未能读取完整群成员列表，请稍后重试。" };
-      cursor = result.nextCursor || "";
-    } else {
-      const result = await api.callQq("get_group_member_list", { group_id: groupId, limit: 5000, ...(cursor ? { cursor } : {}) });
-      if (!Array.isArray(result.data) || result.truncated) return { text: "未能读取完整群成员列表，请稍后重试。" };
-      for (const member of result.data) {
-        if (member.user_id) {
-          const userId = String(member.user_id);
-          candidates.set(userId, { userId, name: String(member.card || member.nickname || userId) });
-        }
-      }
-      if (candidates.size > 5000) return { text: "未能读取完整群成员列表，请稍后重试。" };
-      cursor = result.next_cursor;
+  for (let page = 0; page < maxPages; page++) {
+    const result = useGeneric ? await api.listGroupMembers(cursor ? { cursor } : {})
+      : await api.callQq("get_group_member_list", { group_id: groupId, limit: maxMembers, ...(cursor ? { cursor } : {}) });
+    const members = useGeneric ? result?.members : result?.data;
+    if (!Array.isArray(members)) return { text: "群成员列表格式异常，未抽取。" };
+    if (result.truncated) return { text: "平台只返回了部分群成员，未抽取。" };
+    for (const member of members) {
+      const id = useGeneric ? member?.userId : member?.user_id;
+      if (!id) return { text: "群成员信息缺少账号，未抽取。" };
+      const userId = String(id), name = useGeneric ? member.name : member.card || member.nickname;
+      candidates.set(userId, { userId, name: String(name || userId) });
+      if (candidates.size > maxMembers) return { text: `群成员超过 ${maxMembers} 人的抽取上限，未抽取。` };
     }
+    cursor = useGeneric ? result.nextCursor : result.next_cursor;
     if (!cursor) break;
   }
-  if (cursor) return { text: "未能读取完整群成员列表，请稍后重试。" };
+  if (cursor) return { text: `已读取 ${maxPages} 页，群成员列表仍不完整，未抽取。` };
   if (!candidates.size) return { text: "没有读取到群成员" };
   const selected = [...candidates.values()][Math.floor(Math.random() * candidates.size)];
   const { userId, name } = selected;

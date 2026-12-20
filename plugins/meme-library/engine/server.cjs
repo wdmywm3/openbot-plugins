@@ -141,7 +141,7 @@ function createEngine(root, options = {}) {
       for (const [hash, entry] of uploads) if (entry.at < Date.now() - 30000) discardUpload(hash);
       let entry = uploads.get(input.hash);
       if (offset === 0) {
-        if (!entry && uploads.size >= 8) throw Error("图片上传队列已满");
+        if (!entry && uploads.size >= 8) throw Object.assign(Error("图片上传队列已满，最多同时上传 8 张。"), { code: "MEME_UPLOAD_BUSY" });
         discardUpload(input.hash);
         entry = { chunks: [], length: 0, at: Date.now() }; uploads.set(input.hash, entry);
       }
@@ -173,7 +173,7 @@ function createEngine(root, options = {}) {
       return { mimeType: "image/jpeg", data: data.toString("base64"), caption: "静态图片" };
     }
     if (input.action === "renderText") {
-      if (activeTextRenders >= 2) throw Error("表情制作繁忙，请稍后再试");
+      if (activeTextRenders >= 2) throw Object.assign(Error("表情制作繁忙，最多同时制作 2 张。"), { code: "MEME_RENDER_BUSY" });
       const template = input.template, rect = template?.rect;
       if (template?.version !== 1 || !rect || ![rect.x, rect.y, rect.width, rect.height].every(Number.isFinite)
         || rect.x < 0 || rect.y < 0 || rect.width < 0.05 || rect.height < 0.05
@@ -250,7 +250,10 @@ function serve(root) {
         try {
           const value = await engine.call(message.params.arguments || {}, controller.signal);
           result = { content: [{ type: "text", text: JSON.stringify(value) }], structuredContent: value };
-        } catch (error) { result = { isError: true, content: [{ type: "text", text: String(error.message).slice(0, 1000) }] }; }
+        } catch (error) {
+          const code = ["MEME_UPLOAD_BUSY", "MEME_RENDER_BUSY"].includes(error.code) ? error.code : "MEME_ENGINE_ERROR";
+          result = { isError: true, structuredContent: { error: { code } }, content: [{ type: "text", text: String(error.message).slice(0, 1000) }] };
+        }
       } else throw Error("不支持的方法");
       output({ jsonrpc: "2.0", id: message.id, result });
     })().catch(error => output({ jsonrpc: "2.0", id: message.id, error: { code: -32601, message: error.message } }))

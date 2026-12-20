@@ -123,6 +123,8 @@ def expand_short_url(url):
         except HTTPError as exc:
             target = exc.headers.get("Location") if exc.code in {301, 302, 303, 307, 308} else None
             exc.close()
+            if 400 <= exc.code <= 599:
+                raise WatchError("短链接访问失败", "WATCH_SHORTLINK_HTTP", exc.code) from None
         if not target:
             raise WatchError("短链接未解析为可读取的视频")
         url = canonical_source(urljoin(url, target))

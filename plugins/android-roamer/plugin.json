@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "android-roamer",
-  "version": "4.1.1",
+  "version": "4.1.2",
   "description": "让 Bot 读取已绑定安卓设备的屏幕、查看应用并执行指定的手机操作",
   "extensions": {
     "com.openbot": {

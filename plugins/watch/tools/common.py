@@ -32,7 +32,16 @@ TOKEN = re.compile(r"^[a-f0-9]{32}$")
 
 
 class WatchError(Exception):
-    pass
+    def __init__(self, message, code="WATCH_TOOL_ERROR", status=None):
+        super().__init__(message)
+        self.code = code
+        self.status = status
+
+    def fields(self):
+        fields = {"code": self.code}
+        if isinstance(self.status, int) and 400 <= self.status <= 599:
+            fields["status"] = self.status
+        return fields
 
 
 class Cancelled(WatchError):

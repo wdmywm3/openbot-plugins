@@ -10,12 +10,14 @@ const video = item => ["video", "audio"].includes(item?.type) || /^(video|audio)
 async function call(ctx, name, args) {
   ctx.signal?.throwIfAborted();
   const response = await ctx.api.callTool({ pluginId: "watch", pluginServer: "watch", name, arguments: args, timeoutMs: 120000 });
-  if (response?.isError) throw new Error((response.content || []).filter(x => x.type === "text").map(x => x.text).join("\n").slice(0, 600) || "Watch 读取失败");
+  if (response?.isError || response?.success === false) throw serviceFailure(response, "WATCH_TOOL_FAILED", "Watch 读取失败",
+    response.content?.find(x => x.type === "text")?.text);
   let value = response?.structuredContent;
   if (!value) {
     try { value = JSON.parse((response?.content || []).find(x => x.type === "text")?.text || "null"); } catch { /* below */ }
   }
-  if (!value || typeof value !== "object") throw new Error("Watch 返回了无效结果");
+  if (!value || typeof value !== "object") throw Object.assign(new Error("Watch 返回了无效结果"), { code: "WATCH_INVALID_RESULT" });
+  if (value.status === "failed") throw serviceFailure({ structuredContent: value }, "WATCH_JOB_FAILED", "视频处理失败", value.stage);
   return value;
 }
 
@@ -315,3 +317,27 @@ module.exports.watch_search = async ctx => {
   }
   return { matches, retrieval: found.mode, instruction: "结果来自已经读取的字幕或转写。需要确认画面时按时间补看；未命中不代表未读取区间里没有相关内容。" };
 };
+
+// BEGIN SHARED TOOL ERRORS
+// Only bundled workers may supply a human-readable explanation. External
+// services have no control over the message or the plugin's error code.
+function serviceFailure(response, code, title, workerText = "") {
+  const error = response?.structuredContent?.error;
+  const details = {}, reasons = [];
+  const status = error?.status, upstream = error?.code, param = error?.param;
+  const http = Number.isInteger(status) && status >= 400 && status <= 599;
+  const sensitive = value => /\bgh[pousr]_[a-z0-9_]{12,}/i.test(value);
+  if (http) reasons.push("HTTP " + status);
+  if (Number.isSafeInteger(upstream) || typeof upstream === "string" && /^[a-z][a-z0-9_]{0,99}$/i.test(upstream) && !sensitive(upstream)) {
+    details.upstreamCode = upstream;
+    reasons.push("错误码 " + upstream);
+  }
+  if (typeof param === "string" && param.length <= 160 && /^[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*|\[\d{0,6}\])*$/i.test(param) && !sensitive(param)) {
+    details.upstreamParam = param;
+    reasons.push("参数 " + param);
+  }
+  const explanation = typeof workerText === "string" && workerText.trim().slice(0, 600);
+  const message = explanation || title + (reasons.length ? "（" + reasons.join("，") + "）。" : "。");
+  return Object.assign(new Error(message), { code, ...(http ? { status } : {}), ...(reasons.length ? { details } : {}) });
+}
+// END SHARED TOOL ERRORS

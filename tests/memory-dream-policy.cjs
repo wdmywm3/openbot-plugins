@@ -90,8 +90,8 @@ async function check(name, action) { await action(); passed++; console.log("Drea
       assert.throws(() => parseResult(""), err => err instanceof DreamOutputError && /返回为空/.test(err.message));
       assert.throws(() => parseResult("   \r\n  "), err => err instanceof DreamOutputError && /返回为空/.test(err.message));
       assert.throws(() => parseResult("```json\n   \n```"), err => err instanceof DreamOutputError && /返回为空/.test(err.message));
-      assert.throws(() => parseResult('{"facts":[{"content":"未闭合'), err => err instanceof DreamOutputError && /不完整/.test(err.message));
-      assert.throws(() => parseResult("这里没有 JSON"), err => err instanceof DreamOutputError && /不是有效 JSON/.test(err.message));
+      assert.throws(() => parseResult('{"facts":[{"content":"未闭合'), err => err instanceof DreamOutputError && err.code === "MEMORY_OUTPUT_TRUNCATED" && /不完整/.test(err.message));
+      assert.throws(() => parseResult("这里没有 JSON"), err => err instanceof DreamOutputError && err.code === "MEMORY_OUTPUT_INVALID_JSON" && /不是有效 JSON/.test(err.message));
       assert.throws(() => parseResult("[1, 2, 3]"), err => err instanceof DreamOutputError && /不是 JSON 对象/.test(err.message));
       assert.throws(() => forkOrganizer.merge({
         results: [
@@ -100,7 +100,7 @@ async function check(name, action) { await action(); passed++; console.log("Drea
           { key: "memes", output: '{"memes":[]}' },
           { key: "experience", output: '{"records":[]}' },
         ],
-      }, [], []), err => err instanceof DreamOutputError && /整理分支 profiles 失败：.*返回为空/.test(err.message));
+      }, [], []), err => err instanceof DreamOutputError && err.code === "MEMORY_OUTPUT_EMPTY" && /profiles/.test(err.message));
     });
     console.log(`Dream policy: ${passed}/${passed} passed; scoped proposal conversion and real plugin state, host API doubles.`);
   } finally { storage.close(); assert.equal(path.dirname(root), os.tmpdir()); assert(path.basename(root).startsWith("openbot-dream-policy-")); fs.rmSync(root, { recursive: true, force: true }); }

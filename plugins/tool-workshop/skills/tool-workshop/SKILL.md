@@ -7,7 +7,7 @@ description: 按用户任务编写、试运行并保存 JavaScript 小工具，�
 
 编写新工具时，先明确输入、输出和预期行为。manage draft 传 id、revision:0、title、description、inputSchema、code。修改前 read 并传当前 revision，不能用过期版本覆盖或假设版本连续。源码格式为 `module.exports.run = async ctx => { return ...; };`。输入来自 ctx.input；结果必须能 JSON 序列化。默认没有文件、网络、模型或凭据接口，不能使用 require、import、eval、Function、process、Buffer、fetch 或定时器。只用普通 JavaScript；不要读取其他应用的数据。
 
-参数规则支持 object、array、string、number、integer、boolean、null、简单 enum、数值与长度限制。每层 object 都要写 properties 和 additionalProperties:false；array 写 items。不要使用 $ref、pattern、oneOf 等其他规则。代码最多 48 KiB，参数规则最多 12 KiB，每次输入最多 60 KiB、最终结果最多 256 KiB；一次执行最长 180 秒。普通工具默认 3 秒，声明 modelRequest 后默认 180 秒；模型调用本身建议最多 120 秒，为结果保存留时间。长任务需拆分，不能以死循环等待。
+参数规则支持 object、array、string、number、integer、boolean、null、简单 enum、数值与长度限制。每层 object 都要写 properties 和 additionalProperties:false；array 写 items。不要使用 $ref、pattern、oneOf 等其他规则。代码最多 48,000 字节，参数规则最多 12,000 字节，每次输入最多 60,000 字节、最终结果最多 256 KiB；一次执行最长 180 秒。普通工具默认 3 秒，声明 modelRequest 后默认 180 秒；模型调用本身建议最多 120 秒，为结果保存留时间。长任务需拆分，不能以死循环等待。
 
 使用 manage test，传相同 id/revision 和有代表性的 input，尽量带 expectedJson 核对输出，例如 `expectedJson:"{\"text\":\"a b\"}"`；字符串、数值、数组也用相应 JSON 文本。覆盖正常输入、边界与用户关心的例外。passed:false 要修正草稿后重测；抛错也不能声称通过。当前草稿通过后 manage save，随后 run 即可复用，无须安装新插件。新草稿不会替换已保存版本，只有再次 save 才会替换。试运行成功只说明本次输入的执行结果，需要根据任务选足够有用的样例。
 

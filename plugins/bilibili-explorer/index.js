@@ -24,10 +24,7 @@ function biliMediaBind(value, variables) {
 // host's MCP transport. This also validates results returned by older hosts.
 function biliMediaResult(response, kind) {
   if (response?.isError || response?.success === false) {
-    const code = response.structuredContent?.error?.code;
-    const known = Number.isSafeInteger(code) || typeof code === "string" && /^[a-z][a-z0-9_]{0,79}$/i.test(code);
-    throw Object.assign(new Error("媒体工具执行失败" + (known ? "（错误码 " + code + "）。" : "。")),
-      { code: "BILI_MEDIA_TOOL_ERROR", ...(known ? { details: { upstreamCode: code } } : {}) });
+    throw serviceFailure(response, "BILI_MEDIA_TOOL_ERROR", "媒体工具执行失败");
   }
   let data = response?.structuredContent;
   if (!data) {
@@ -36,12 +33,21 @@ function biliMediaResult(response, kind) {
     try { data = JSON.parse(text); } catch { throw new Error("媒体工具需要返回带时间戳的 JSON 结果"); }
   }
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("媒体结果格式无效");
-  if (data.status === "unavailable") return { status: "unavailable", reason: String(data.reason || "媒体能力不可用").slice(0, 600) };
+  if (["unavailable", "failed", "cancelled"].includes(data.status)) {
+    const unavailable = data.status === "unavailable";
+    const fallback = unavailable ? "媒体能力不可用" : "媒体任务失败";
+    const fields = data.failure || (typeof data.error === "object" ? data.error : undefined);
+    if (fields) {
+      const failure = serviceFailure({ structuredContent: { error: fields } }, "BILI_MEDIA_TOOL_ERROR", fallback);
+      return { status: unavailable ? "unavailable" : "failed", reason: failure.message,
+        ...(failure.status ? { httpStatus: failure.status } : {}), ...failure.details };
+    }
+    return { status: unavailable ? "unavailable" : "failed", reason: String(data.error || data.reason || fallback).slice(0, 600) };
+  }
   if (["queued", "running"].includes(data.status)) {
     if (!/^[A-Za-z0-9._:-]{1,160}$/.test(data.jobId || "")) throw new Error("媒体任务编号无效");
     return { status: data.status, jobId: data.jobId };
   }
-  if (["failed", "cancelled"].includes(data.status)) return { status: "failed", reason: String(data.error || data.reason || "媒体任务失败").slice(0, 600) };
   if (data.status !== undefined && data.status !== "completed") throw new Error("媒体任务状态无效");
   if (kind === "backup") {
     const backup = data.backup;
@@ -2935,3 +2941,27 @@ async function biliFallbackText(ctx, job, configuredAccount) {
   }).sort((a, b) => a.start - b.start);
 }
 // END BILI TEXT READER
+
+// BEGIN SHARED TOOL ERRORS
+// Only bundled workers may supply a human-readable explanation. External
+// services have no control over the message or the plugin's error code.
+function serviceFailure(response, code, title, workerText = "") {
+  const error = response?.structuredContent?.error;
+  const details = {}, reasons = [];
+  const status = error?.status, upstream = error?.code, param = error?.param;
+  const http = Number.isInteger(status) && status >= 400 && status <= 599;
+  const sensitive = value => /\bgh[pousr]_[a-z0-9_]{12,}/i.test(value);
+  if (http) reasons.push("HTTP " + status);
+  if (Number.isSafeInteger(upstream) || typeof upstream === "string" && /^[a-z][a-z0-9_]{0,99}$/i.test(upstream) && !sensitive(upstream)) {
+    details.upstreamCode = upstream;
+    reasons.push("错误码 " + upstream);
+  }
+  if (typeof param === "string" && param.length <= 160 && /^[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*|\[\d{0,6}\])*$/i.test(param) && !sensitive(param)) {
+    details.upstreamParam = param;
+    reasons.push("参数 " + param);
+  }
+  const explanation = typeof workerText === "string" && workerText.trim().slice(0, 600);
+  const message = explanation || title + (reasons.length ? "（" + reasons.join("，") + "）。" : "。");
+  return Object.assign(new Error(message), { code, ...(http ? { status } : {}), ...(reasons.length ? { details } : {}) });
+}
+// END SHARED TOOL ERRORS

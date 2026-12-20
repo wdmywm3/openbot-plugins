@@ -205,10 +205,10 @@ class Jobs:
                 for job_id, record in self.records.items():
                     if record["request"].get("request_id") == request["request_id"]:
                         if record["request"] != request:
-                            raise WatchError("同一 request_id 不能提交不同参数")
+                            raise WatchError("同一 request_id 不能提交不同参数", "WATCH_REQUEST_CONFLICT")
                         return self.status(job_id)
             if sum(r["status"] not in TERMINAL for r in self.records.values()) >= 4:
-                raise WatchError("读取队列已满，请稍后再试")
+                raise WatchError("读取队列已满，最多同时处理 4 项。", "WATCH_QUEUE_FULL")
             if len(self.records) >= 64 or tree_size(self.root) + MAX_MEDIA > MAX_STORAGE:
                 raise WatchError("读取缓存已满；等待过期清理，或由主人清理插件数据")
             source = request["source"]
@@ -258,6 +258,8 @@ class Jobs:
                 self._save(record)
         except BaseException as exc:
             with self.lock:
+                if not isinstance(exc, Cancelled):
+                    record["error"] = exc.fields() if isinstance(exc, WatchError) else {"code": "WATCH_PROCESSING_FAILED"}
                 record.update(status="cancelled" if isinstance(exc, Cancelled) else "failed", finished_at=time.time(),
                               stage=str(exc) if isinstance(exc, WatchError) else "读取失败，请检查视频来源、格式与运行依赖")
                 self._save(record)

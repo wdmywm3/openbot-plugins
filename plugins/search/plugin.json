@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "search",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "description": "搜索并核对网页资料、按描述找参考图，或用聊天图片查出处。",
   "extensions": {
     "com.openbot": {

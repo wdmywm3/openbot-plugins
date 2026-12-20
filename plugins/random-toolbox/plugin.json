@@ -1,7 +1,7 @@
 {
   "id": "random-toolbox",
   "name": "随机工具箱",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "requiredFeatures": [
     "pluginSettingScopes"
   ],

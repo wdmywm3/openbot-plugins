@@ -35,14 +35,16 @@ function text(entry) {
 function safe(value) { return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 async function service(ctx, name, args = {}, timeoutMs = 10000) {
   const response = await ctx.api.callTool({ pluginId: ctx.plugin.id, pluginServer: "dictionary", name, arguments: args, timeoutMs });
-  if (response?.isError) {
+  if (response?.isError || response?.success === false) {
     const failure = response.structuredContent?.error;
     if (failure?.code === "MEMEWIKI_TOOL_INPUT" && typeof failure.message === "string")
       throw Object.assign(new Error(failure.message.slice(0, 180)), { code: failure.code });
     const status = failure?.status;
     if (failure?.code === "MEMEWIKI_HTTP_ERROR" && Number.isInteger(status) && status >= 400 && status <= 599)
       throw Object.assign(new Error(`读取线上词库失败（HTTP ${status}）。`), { code: failure.code, status });
-    throw Object.assign(new Error("词库操作失败。"), { code: "MEMEWIKI_TOOL_FAILED" });
+    const reasons = { MEMEWIKI_TIMEOUT: "连接线上词库超时。", MEMEWIKI_CONNECTION: "无法连接线上词库。", MEMEWIKI_RESPONSE: "线上词库返回格式无效。" };
+    if (Object.hasOwn(reasons, failure?.code)) throw Object.assign(new Error(reasons[failure.code]), { code: failure.code });
+    throw serviceFailure(response, "MEMEWIKI_TOOL_FAILED", "词库操作失败");
   }
   return response;
 }
@@ -57,7 +59,7 @@ async function searchFallback(ctx, q) {
   const cached = await ctx.api.getState(key, "chat");
   if (cached?.expires > Date.now()) return cached.value;
   const response = await ctx.api.callTool({ serverId, name, arguments: { [ctx.config.searchArgument || "query"]: `${q} 什么梗` }, timeoutMs: 10000 });
-  if (response?.isError) return null;
+  if (response?.isError || response?.success === false) throw serviceFailure(response, "MEMEWIKI_SEARCH_FAILED", "补充搜索失败");
   const result = (response?.content || []).filter(b => b.type === "text").map(b => b.text).join("\n").slice(0, 1800);
   const value = result ? { title: q, other: result, source: "网页搜索资料（请核对出处）" } : null;
   await ctx.api.setState(key, { expires: Date.now() + 600000, value }, "chat");
@@ -69,15 +71,31 @@ async function lookup(ctx, q, options = {}) {
   q = normalized;
   const policy = await mode(ctx);
   const online = options.online !== false && ctx.config.online !== false && ["auto", "plugin"].includes(policy);
-  const result = (await service(ctx, "memewiki_lookup", { query: q, online }, options.timeoutMs || 10000)).structuredContent;
-  if (!result || typeof result.found !== "boolean" || result.found && (!result.entry?.title || typeof result.entry.title !== "string")) throw new Error("词库返回格式无效");
+  let result, lookupError;
+  try {
+    result = (await service(ctx, "memewiki_lookup", { query: q, online }, options.timeoutMs || 10000)).structuredContent;
+  } catch (error) {
+    failure(ctx);
+    if (!online || !["MEMEWIKI_HTTP_ERROR", "MEMEWIKI_TIMEOUT", "MEMEWIKI_CONNECTION", "MEMEWIKI_RESPONSE"].includes(error.code)) throw error;
+    lookupError = error;
+    result = { found: false, unavailable: true };
+  }
+  if (!result || typeof result.found !== "boolean" || result.found && (!result.entry?.title || typeof result.entry.title !== "string")) throw Object.assign(new Error("词库返回格式无效。"), { code: "MEMEWIKI_RESPONSE" });
   if (result.found) return result;
+  if (result.unavailable && !lookupError) lookupError = Object.assign(new Error("在线词库暂不可用。"), { code: "MEMEWIKI_UNAVAILABLE" });
   if (online && options.web !== false && ctx.deadlineAt - Date.now() > 2500) {
     try {
       const extra = await searchFallback(ctx, q);
       if (extra) return { found: true, entry: extra, via: "search" };
-    } catch { failure(ctx); }
+    } catch (error) {
+      failure(ctx);
+      const webError = error.code === "MEMEWIKI_SEARCH_FAILED" ? error
+        : Object.assign(new Error("补充搜索服务不可用。"), { code: "MEMEWIKI_SEARCH_FAILED" });
+      if (lookupError) lookupError.message += webError.message;
+      else lookupError = webError;
+    }
   }
+  if (lookupError) return { found: false, unavailable: true, lookupError };
   return { ...result, modelSearch: options.online !== false && ["auto", "model"].includes(policy) };
 }
 module.exports.search = async ctx => {
@@ -91,12 +109,12 @@ module.exports.search = async ctx => {
         if (result?.found) related.push(result.entry);
       }
       if (related.length) return { found: false, related, via: "semantic", text: "找到含义相近的候选词条，请结合语境核对，不能直接认定是同一个梗。" };
-    } catch { /* Exact dictionary lookup remains available. */ }
-    return { ...value, text: value.found ? text(value.entry) : value.unavailable ? "在线词库暂不可用，本地没有查到。" : "词库未收录。", ...(value.modelSearch ? { suggestion: "如当前会话已授权网页搜索，可继续查证；否则说明未查到。" } : {}) };
+    } catch { failure(ctx); }
+    if (value.lookupError) throw value.lookupError;
+    return { ...value, text: value.found ? text(value.entry) : "词库未收录。", ...(value.modelSearch ? { suggestion: "如当前会话已授权网页搜索，可继续查证；否则说明未查到。" } : {}) };
   } catch (error) {
     failure(ctx);
-    return { found: false, unavailable: true, text: String(error.message || error),
-      ...(typeof error.code === "string" ? { code: error.code } : {}), ...(Number.isInteger(error.status) ? { status: error.status } : {}) };
+    throw error;
   }
 };
 module.exports.handle = async ctx => {
@@ -111,7 +129,8 @@ module.exports.handle = async ctx => {
     }
     if (!args) return { text: "用法：/梗 词语" };
     const result = await lookup(ctx, term(args));
-    if (!result.found) return { text: result.unavailable ? "本地没有查到，在线词库暂不可用。" : `没有查到「${args}」。` };
+    if (result.lookupError) return { text: result.lookupError.message };
+    if (!result.found) return { text: `没有查到「${args}」。` };
     if (ctx.config.replyMode !== "text") {
       try {
         const fields = Object.fromEntries(["title", "usage", "origin", "other", "summary", "source"].map(k => [k, String(result.entry[k] || "").slice(0, 4000)]));
@@ -189,3 +208,27 @@ module.exports.requestSync = async ctx => {
   await ctx.api.updateState("sync", value => ({ ...value, active: true, retryAfter: 0 }), "channel");
   return { text: "已安排更新，实例连接期间会在后台继续。" };
 };
+
+// BEGIN SHARED TOOL ERRORS
+// Only bundled workers may supply a human-readable explanation. External
+// services have no control over the message or the plugin's error code.
+function serviceFailure(response, code, title, workerText = "") {
+  const error = response?.structuredContent?.error;
+  const details = {}, reasons = [];
+  const status = error?.status, upstream = error?.code, param = error?.param;
+  const http = Number.isInteger(status) && status >= 400 && status <= 599;
+  const sensitive = value => /\bgh[pousr]_[a-z0-9_]{12,}/i.test(value);
+  if (http) reasons.push("HTTP " + status);
+  if (Number.isSafeInteger(upstream) || typeof upstream === "string" && /^[a-z][a-z0-9_]{0,99}$/i.test(upstream) && !sensitive(upstream)) {
+    details.upstreamCode = upstream;
+    reasons.push("错误码 " + upstream);
+  }
+  if (typeof param === "string" && param.length <= 160 && /^[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*|\[\d{0,6}\])*$/i.test(param) && !sensitive(param)) {
+    details.upstreamParam = param;
+    reasons.push("参数 " + param);
+  }
+  const explanation = typeof workerText === "string" && workerText.trim().slice(0, 600);
+  const message = explanation || title + (reasons.length ? "（" + reasons.join("，") + "）。" : "。");
+  return Object.assign(new Error(message), { code, ...(http ? { status } : {}), ...(reasons.length ? { details } : {}) });
+}
+// END SHARED TOOL ERRORS

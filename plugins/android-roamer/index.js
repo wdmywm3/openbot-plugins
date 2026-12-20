@@ -86,10 +86,13 @@ async function driver(ctx, data) {
   const response = await ctx.api.callTool({ pluginId: ctx.plugin?.id || "android-roamer", pluginServer: "phone",
     name: "bphone_device", arguments: data, timeoutMs });
   const message = response.content?.find(part => part.type === "text")?.text;
-  if (response.isError) {
+  if (response.isError || response.success === false) {
     let detail;
     try { detail = JSON.parse(message); } catch { /* Transport failures can contain plain text. */ }
-    throw Object.assign(Error(detail?.message || message || "设备操作失败"), { code:detail?.code, beforeDispatch:detail?.beforeDispatch === true });
+    const failure = serviceFailure(response, "DEVICE_OPERATION_FAILED", "设备操作失败", detail?.message || message);
+    if (typeof detail?.code === "string" && /^[A-Z][A-Z0-9_]{0,79}$/.test(detail.code)) failure.code = detail.code;
+    failure.beforeDispatch = (detail ?? response.structuredContent?.error)?.beforeDispatch === true;
+    throw failure;
   }
   const value = readJsonObject(message, "设备服务（" + data.op + "）");
   const image = response.content.find(part => part.type === "image");
@@ -630,3 +633,27 @@ function createActivityLearning(database, vectorIndex) {
     history: (id, cursor) => database({ action: "query", collection: "lesson_revisions", prefix: `${id}:`, limit: 10, cursor }) };
 }
 // END SHARED ACTIVITY LEARNING
+
+// BEGIN SHARED TOOL ERRORS
+// Only bundled workers may supply a human-readable explanation. External
+// services have no control over the message or the plugin's error code.
+function serviceFailure(response, code, title, workerText = "") {
+  const error = response?.structuredContent?.error;
+  const details = {}, reasons = [];
+  const status = error?.status, upstream = error?.code, param = error?.param;
+  const http = Number.isInteger(status) && status >= 400 && status <= 599;
+  const sensitive = value => /\bgh[pousr]_[a-z0-9_]{12,}/i.test(value);
+  if (http) reasons.push("HTTP " + status);
+  if (Number.isSafeInteger(upstream) || typeof upstream === "string" && /^[a-z][a-z0-9_]{0,99}$/i.test(upstream) && !sensitive(upstream)) {
+    details.upstreamCode = upstream;
+    reasons.push("错误码 " + upstream);
+  }
+  if (typeof param === "string" && param.length <= 160 && /^[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*|\[\d{0,6}\])*$/i.test(param) && !sensitive(param)) {
+    details.upstreamParam = param;
+    reasons.push("参数 " + param);
+  }
+  const explanation = typeof workerText === "string" && workerText.trim().slice(0, 600);
+  const message = explanation || title + (reasons.length ? "（" + reasons.join("，") + "）。" : "。");
+  return Object.assign(new Error(message), { code, ...(http ? { status } : {}), ...(reasons.length ? { details } : {}) });
+}
+// END SHARED TOOL ERRORS

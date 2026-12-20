@@ -89,7 +89,7 @@ function merge(response, materials, refs, { usageRefs = [] } = {}) {
   const payloads = new Map(response.results.map(item => {
     try { return [item.key, parseResult(item.output)]; }
     catch (error) {
-      if (error instanceof DreamOutputError) throw new DreamOutputError(`整理分支 ${item.key} 失败：${error.message}`);
+      if (error instanceof DreamOutputError) throw new DreamOutputError(`整理分支 ${item.key} 失败，${error.message}`, error.code);
       throw error;
     }
   }));

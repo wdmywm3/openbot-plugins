@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import sqlite3
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -162,9 +163,20 @@ class Library:
                 found = remote_entry({**item, **detail["item"]})
                 self.save_entry(found)
             value = {"found": bool(found), **({"entry": found, "via": "online"} if found else {"query": q})}
-        except Exception:
-            # Keep transport failure distinguishable from a real negative lookup.
-            return {"found": False, "query": q, "unavailable": True}
+        except Exception as exc:
+            # Failures must never enter the negative-result cache.
+            if isinstance(exc, urllib.error.HTTPError):
+                error = {"code": "MEMEWIKI_HTTP_ERROR", "status": exc.code}
+                exc.close()
+            elif isinstance(getattr(exc, "reason", exc), TimeoutError):
+                error = {"code": "MEMEWIKI_TIMEOUT"}
+            elif isinstance(exc, OSError):
+                error = {"code": "MEMEWIKI_CONNECTION"}
+            elif isinstance(exc, (ValueError, TypeError, AttributeError, KeyError)):
+                error = {"code": "MEMEWIKI_RESPONSE"}
+            else:
+                raise
+            return {"found": False, "query": q, "unavailable": True, "error": error}
         with self.open_cache() as db:
             db.execute("INSERT OR REPLACE INTO queries VALUES (?,?,?)", (q, time.time() + 600, json.dumps(value, ensure_ascii=False)))
             db.execute("DELETE FROM queries WHERE expires<?", (time.time(),))
