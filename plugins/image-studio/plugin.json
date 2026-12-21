@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "image-studio",
-  "version": "0.6.12",
+  "version": "0.6.13",
   "description": "生成图片或动图，可用多张参考图改图，也可让角色模仿参考图中的表情和动作。",
   "extensions": {
     "com.openbot": {
@@ -895,7 +895,7 @@
           "请先将 OpenBot 更新至支持补发旧图的版本，再更新本插件。",
           "使用 Codex 绘图前，请先在模型设置中完成登录。"
         ],
-        "changelog": "配合 OpenBot 0.2.9 自动匹配请求消息中的参考图。读取失败后，重试时缺少参考图会暂停生成并提示补齐。"
+        "changelog": "请先升级至 OpenBot 0.2.23 或更高版本。适配统一的成员查询和聊天回复工具，支持从任务入口查询、取回或取消画图任务。"
       }
     }
   }

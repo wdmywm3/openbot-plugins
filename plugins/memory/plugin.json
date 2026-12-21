@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "memory",
-  "version": "2.10.3",
+  "version": "2.10.4",
   "description": "为统一记忆提供自动召回、人物画像、主题知识、常驻记忆、技能学习和公开资料查证。",
   "extensions": {
     "com.openbot": {
@@ -581,7 +581,7 @@
           "请先安装 OpenBot 0.2.7 或支持技能学习和只读查证的兼容版本。",
           "查证公开资料需要在当前聊天启用并授权搜索插件。"
         ],
-        "changelog": "技能学习和历史补扫改到凌晨，优先完成常规整理。同一聊天的线索合并初筛，早上 6 点暂停，次夜接着处理。"
+        "changelog": "请先升级至 OpenBot 0.2.23 或更高版本。定期复查和成员画像改用跨平台的聊天记录与成员查询工具。"
       }
     }
   }

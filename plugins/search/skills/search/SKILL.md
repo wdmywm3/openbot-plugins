@@ -9,7 +9,7 @@ description: 搜索并查证网页资料，按描述找参考图并交给画图�
 
 直接调用对应搜索工具并传入参数；独立查询和已知网址的读取可以并行。需要用某项搜索返回的链接时，等那一项完成即可。
 
-- `running` 时按回执的等待时间，用 `plugin` 原样提交 `nextCall`。旧回执没有这个字段时，用 `status` 查询，`pluginId` 和 `jobId` 分别照抄回执的 `pluginId` 和 `id`。启动时传过 `_messageId`，查询时把它填入 `messageId`。
+- `running` 时按回执的等待时间，将 `nextCall` 原样放入 `task` 的 `plugin` 字段。旧回执没有这个字段时，用 `status` 查询，`pluginId` 和 `jobId` 分别照抄回执的 `pluginId` 和 `id`。启动时传过 `_messageId`，查询时把它填入 `messageId`。
 - `completed` 时直接读回执里的 `result`。证据足够就回复结论和来源。还缺关键事实时核对原文。遇到 `extract_failed`，先搜索核对完整网址，链接无误仍取不到正文就换来源。
 - 批量搜索逐项判断。某一项没有匹配或返回错误时，保留其他项已查到的资料。`failed`、`interrupted` 或已取消的任务结束轮询。仍有可用来源就继续核对，最后如实说明影响答案的缺口。
 
@@ -22,7 +22,7 @@ description: 搜索并查证网页资料，按描述找参考图并交给画图�
 
 ## 给对方看截图或图片
 
-需要对方凭画面辨认时，用 read_webpage 在来源页查找图片（includeImages=true），将候选的 imageUrl 和 sourceUrl 交给 prepare_reference。看过预览、确认是目标画面后，把返回的 reference.url 原样放进本次回复工具（如 `chatReply` / `qqReply`）的 `<image src="…"/>`，再问对方有没有印象。只有网页链接时，可以明确请对方打开链接查看，或用已经核实的特征继续询问。
+需要对方凭画面辨认时，用 read_webpage 在来源页查找图片（includeImages=true），将候选的 imageUrl 和 sourceUrl 交给 prepare_reference。看过预览、确认是目标画面后，把返回的 reference.url 原样放进 `chatReply` 的 `<image src="…"/>`，再问对方有没有印象。只有网页链接时，可以明确请对方打开链接查看，或用已经核实的特征继续询问。
 
 ## 按文字找参考图
 

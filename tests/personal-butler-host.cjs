@@ -89,7 +89,7 @@ async function until(fn, predicate, message) {
         assert.match(request, /主 Bot 角色/);
         assert.match(request, /public_page/);
         assert(!context.allowedToolNames?.includes("qqSend"));
-        assert(!context.allowedToolNames?.includes("qqReply"));
+        assert(!context.allowedToolNames?.some(name => ["chatReply", "qqReply"].includes(name)));
         assert.match(request, /帮我跟进/);
         modelCalls++;
         context.taskResultSubmit({ outcome: "completed", summary: "核对到当前版本", data: {
@@ -119,7 +119,7 @@ async function until(fn, predicate, message) {
         if (!args.request.taskId.startsWith("review-matter-review-")) return runAgent(args);
         const { chatId: target, optionalTools, externalContent } = args.request;
         assert.equal(target, chatId);
-        assert(!optionalTools.some(name => ["qqReply", "qqSend", "push"].includes(name)));
+        assert(!optionalTools.some(name => ["chatReply", "chatSend", "qqReply", "qqSend", "push"].includes(name)));
         assert.match(externalContent[0].content.subject, /检查服务状态/);
         transferredReviews++;
         return { outcome: "completed", status: "completed", data: { meaningfulChange: false } };

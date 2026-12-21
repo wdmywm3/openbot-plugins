@@ -274,7 +274,7 @@ async function testMemeLibrary() {
 
   const skillText = fs.readFileSync(path.join(rootDir, "plugins/meme-library/skills/stickers/SKILL.md"), "utf8");
   assert.match(skillText, /chatReply/);
-  assert.match(skillText, /qqReply/);
+  assert.doesNotMatch(skillText, /qqReply/);
 
   const panelJs = fs.readFileSync(path.join(rootDir, "plugins/meme-library/ui/panel.js"), "utf8");
   assert.ok(panelJs.includes("搜索名称或聊天 ID"));
@@ -337,7 +337,7 @@ async function testMemeLibrary() {
 
   const prompt = await plugin.beforeModel(ctx);
   assert.match(prompt.systemPromptAppend, /chatReply/);
-  assert.match(prompt.systemPromptAppend, /qqReply/);
+  assert.doesNotMatch(prompt.systemPromptAppend, /qqReply/);
 }
 
 async function testMemory() {
@@ -485,16 +485,15 @@ async function testMemory() {
   assert.ok(savedTaskRequest);
   assert.deepEqual(savedTaskRequest.tools, ["chatHistory", "qqHistory"]);
   assert.match(savedTaskRequest.content, /chatHistory/);
-  assert.match(savedTaskRequest.content, /qqHistory/);
+  assert.doesNotMatch(savedTaskRequest.content, /qqHistory/);
 
   // 5. unified-followup / followup-runtime / unified-runtime / SKILL.md 文案与工具列表
   const unifiedFollowupSrc = fs.readFileSync(path.join(rootDir, "plugins/memory/unified-followup.cjs"), "utf8");
   const followupRuntimeSrc = fs.readFileSync(path.join(rootDir, "plugins/memory/followup-runtime.cjs"), "utf8");
-  const unifiedRuntimeSrc = fs.readFileSync(path.join(rootDir, "plugins/memory/unified-runtime.cjs"), "utf8");
   const memorySkill = fs.readFileSync(path.join(rootDir, "plugins/memory/skills/memory/SKILL.md"), "utf8");
-  assert.match(unifiedFollowupSrc, /optionalTools:\s*\["qqHistory",\s*"chatHistory"/);
-  assert.match(followupRuntimeSrc, /optionalTools:\s*\["qqHistory",\s*"chatHistory"/);
-  assert.match(unifiedRuntimeSrc, /qqIdentityUpdate \/ memberIdentityUpdate/);
+  assert.match(unifiedFollowupSrc, /optionalTools:\s*\["chatHistory"/);
+  assert.match(followupRuntimeSrc, /optionalTools:\s*\["chatHistory"/);
+  assert.match(memorySkill, /memberIdentityUpdate/);
   assert.match(memorySkill, /memberSearch/);
   assert.match(memorySkill, /chatHistory/);
 

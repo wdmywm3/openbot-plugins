@@ -16,7 +16,7 @@ attributes.retention.reason 写使用场景，attributes.retention.lookup 填 ob
 
 人物画像以实例、聊天和成员 ID 共同定位。同一成员在不同群、私聊的画像各自保存，不自动同步或用一处资料补全另一处。画像条目使用 category="profile"，kind 仍区分 fact/preference，subjectRefs 只填当前成员 ID；字段放在宿主 memory 的 record/patch 中。事件事实、一次性行为、事项进展另存普通记忆，不加入 profile 分类。只通过来源关联它们，不复制事件全文到画像，也不另外生成一份自由总结。
 
-在支持成员查询的聊天（QQ、飞书等）里，需要某人的画像或人物印象时调用当前渠道的成员查询工具（如 qqMemberSearch 或 memberSearch），传 view="profile" 和成员 ID 或称呼。同名时先确定 subjectId。第一页可能包含成员头像，续页沿用 subjectId、snapshot、at 和 nextOffset。日常称呼直接使用群消息自动提供的常用称呼和别名，更新称呼或别名优先用 qqIdentityUpdate / memberIdentityUpdate。外号指代不清或缺少 @ 对象的准确 ID 时才用默认文字查询。单独看头像时用 view="avatar"。头像由本地缓存提供，avatar.stale 为 true 时，cachedAt 是这张图上次成功取得的时间。整理记忆时不用取图，也不根据头像推断个人特征。要核对画像条目的原话，按条目 ID 调用 memory 的 read。没有画像查询工具的聊天仍可用 memory 的 search，传 category="profile" 和 subjectId；查聊天历史时按当前渠道使用 qqHistory 或 chatHistory。
+在支持成员查询的聊天（QQ、飞书等）里，需要某人的画像或人物印象时调用 memberSearch，传 view="profile" 和成员 ID 或称呼。同名时先确定 subjectId。第一页可能包含成员头像，续页沿用 subjectId、snapshot、at 和 nextOffset。日常称呼直接使用群消息自动提供的常用称呼和别名，更新称呼或别名优先用 memberIdentityUpdate。外号指代不清或缺少 @ 对象的准确 ID 时才用默认文字查询。单独看头像时用 view="avatar"。头像由本地缓存提供，avatar.stale 为 true 时，cachedAt 是这张图上次成功取得的时间。整理记忆时不用取图，也不根据头像推断个人特征。要核对画像条目的原话，按条目 ID 调用 memory 的 read。没有画像查询工具的聊天仍可用 memory 的 search，传 category="profile" 和 subjectId；查聊天历史时用 chatHistory。
 
 画像的 content 保存具体陈述，subjectRefs 保存成员账号，attributes.profile.basis 保存依据，sources 指向原消息并保留原话。正文省去所属成员的昵称与“自述”，保留涉及的其他人、程度、否定、时效和条件。说“我不吃鱼”写“饮食习惯 · 不吃鱼”，明确说“不喜欢吃鱼”才记录相应的口味偏好。资料变化时引用新原话修订已有条目。
 

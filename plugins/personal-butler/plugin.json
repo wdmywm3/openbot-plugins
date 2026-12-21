@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "personal-butler",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "为 QQ、微信和飞书聊天整理线索，结合既有记忆继续查证，并跟进有用发现和期限；可按设置同时在群聊中记录群事项。",
   "extensions": {
     "com.openbot": {
@@ -16,7 +16,7 @@
         "requirements": [
           "QQ 与飞书实例在主人私聊使用，群聊功能需在设置中开启。微信 iLink 需要支持绑定聊天授权和后台任务的 OpenBot 构建。"
         ],
-        "changelog": "新增聊天范围设置：可在群聊记录并按期提醒群事项，群与私聊事项完全隔离，默认仍只服务主人私聊。"
+        "changelog": "请先升级至 OpenBot 0.2.23 或更高版本。复查待办时改用跨平台的聊天记录查询工具。"
       },
       "apiVersion": 1,
       "main": "index.js",
