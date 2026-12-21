@@ -4,7 +4,7 @@
     {
       "id": "android-roamer",
       "name": "bPhone",
-      "version": "4.1.2",
+      "version": "4.1.3",
       "description": "让 Bot 读取已绑定安卓设备的屏幕、查看应用并执行指定的手机操作",
       "category": "ai",
       "main": "index.js",
@@ -29,7 +29,7 @@
           "配置并通过截图确认手机连接",
           "角色启用插件工具与技能"
         ],
-        "changelog": "在 OpenBot 0.1.128 中可同时操作不同手机，同一台手机的操作按顺序执行。",
+        "changelog": "请先升级至 OpenBot 0.2.23 或更高版本。适配统一任务工具，手机操作在后台运行时按原任务编号查进度。",
         "components": [
           "commands",
           "hooks",
@@ -39,7 +39,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "b2d563242618fc3d78a52d234f3fbf38f14fc861",
+      "ref": "53e21901e06f1274861f2cdebc174d65ce0d245a",
       "files": [
         {
           "path": "device-driver.cjs",
@@ -78,13 +78,13 @@
         },
         {
           "path": "plugin.json",
-          "size": 25921,
-          "sha256": "ed3d7b01bec5169e781fbebe7b33eb7de3333a35f8ca0b507f40be3fb09d9dd6"
+          "size": 25962,
+          "sha256": "09221cce65a6f7280a9e5f837468f508ac34a33c2cf3d1838a81d239e9ab7e1d"
         },
         {
           "path": "skills/android-roaming/SKILL.md",
-          "size": 4893,
-          "sha256": "ed786d7cfcfca17b25c2447a57cd241930b6c43427ee6a2880c671bf0a6869b4"
+          "size": 4889,
+          "sha256": "14e1e8dcfefda18ad64aa446ea358b4326304f9cf7330a1a938965917eb477f7"
         },
         {
           "path": "ui/devices.css",
@@ -106,7 +106,7 @@
     {
       "id": "bilibili-explorer",
       "name": "B站小管家",
-      "version": "1.16.9",
+      "version": "1.16.10",
       "description": "浏览 B 站、互动与分享，管理收藏并保留阅读笔记",
       "category": "subscription",
       "main": "./index.js",
@@ -134,7 +134,7 @@
         "requirements": [
           "推荐 OpenBot 0.1.84 或更新版本，使用统一记忆保存笔记与活动经验。"
         ],
-        "changelog": "保留 B 站和外部工具返回的错误码。响应缺少错误码时显示具体的响应问题。",
+        "changelog": "请先升级至 OpenBot 0.2.23 或更高版本。适配统一任务工具，按任务编号查询站内操作和视频探索进度。",
         "components": [
           "commands",
           "hooks",
@@ -144,7 +144,7 @@
         ],
         "hasBackgroundAgent": true
       },
-      "ref": "b2d563242618fc3d78a52d234f3fbf38f14fc861",
+      "ref": "53e21901e06f1274861f2cdebc174d65ce0d245a",
       "files": [
         {
           "path": "MEDIA.md",
@@ -173,13 +173,13 @@
         },
         {
           "path": "plugin.json",
-          "size": 71032,
-          "sha256": "715d6b5b9e29fec8c444d2710a1612d06f572b060e51e5a1c4114d33bd921865"
+          "size": 71064,
+          "sha256": "f655a8c7900cec97e214b9a7cf7efde7fb1df45e4f5dd148e77748781ef3ecf1"
         },
         {
           "path": "skills/bilibili-butler/SKILL.md",
-          "size": 9856,
-          "sha256": "f4b13ba084f23126e60ac1b320ba3b26fb251cc1f73291c85afcc4e4f7da3186"
+          "size": 9820,
+          "sha256": "2671515f2575fa6745e58de8478b483c55c0b8c1044abfd9f42049d4eacfebb0"
         },
         {
           "path": "skills/bilibili-butler/references/commands.md",
@@ -193,8 +193,8 @@
         },
         {
           "path": "skills/explore-videos/SKILL.md",
-          "size": 7459,
-          "sha256": "dc8eb4f31eae69318f08ab499666ce8c4105a402ec4bca6a14158816f6960d87"
+          "size": 7428,
+          "sha256": "3696d333c2ee27b1a2584d71649c5854a5183a4cb5081608b8835c7b76dbfca7"
         }
       ]
     },
@@ -479,7 +479,7 @@
     {
       "id": "image-studio",
       "name": "画图",
-      "version": "0.6.12",
+      "version": "0.6.13",
       "description": "生成图片或动图，可用多张参考图改图，也可让角色模仿参考图中的表情和动作。",
       "category": "utility",
       "main": "index.js",
@@ -508,14 +508,14 @@
           "请先将 OpenBot 更新至支持补发旧图的版本，再更新本插件。",
           "使用 Codex 绘图前，请先在模型设置中完成登录。"
         ],
-        "changelog": "配合 OpenBot 0.2.9 自动匹配请求消息中的参考图。读取失败后，重试时缺少参考图会暂停生成并提示补齐。",
+        "changelog": "请先升级至 OpenBot 0.2.23 或更高版本。适配统一的成员查询和聊天回复工具，支持从任务入口查询、取回或取消画图任务。",
         "components": [
           "tools",
           "skills"
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "f68b4ebce2195fcc46cbd50d882f34c16e9832ee",
+      "ref": "53e21901e06f1274861f2cdebc174d65ce0d245a",
       "files": [
         {
           "path": "README.md",
@@ -529,8 +529,8 @@
         },
         {
           "path": "plugin.json",
-          "size": 28204,
-          "sha256": "c7ca8e89c650fc022753c39af8d62cc72c692870291fc7f108475919343814d4"
+          "size": 28226,
+          "sha256": "9e0fac1f6e3cadb7aedc9e514e4ed39f076c0361e4a0ec36d67fb56deaa166a2"
         },
         {
           "path": "skills/gpt-image/LICENSE.txt",
@@ -549,8 +549,8 @@
         },
         {
           "path": "skills/imagegen/SKILL.md",
-          "size": 10014,
-          "sha256": "b5c389ed35c04d8c90f649e0dbd2c1c4a849fff9e194599f3a3ba21cf5654cbd"
+          "size": 9906,
+          "sha256": "23dd10485a4d14b706be03249393ba14e6cff2b6bf16813427a9a9a8e90cee4e"
         },
         {
           "path": "skills/imagegen/references/prompting.md",
@@ -569,8 +569,8 @@
         },
         {
           "path": "skills/imagegen/references/tool-use.md",
-          "size": 5125,
-          "sha256": "dc291ae0575c50d84799d5339da3fabb45be41c104000909e61e3c52fa4d09c1"
+          "size": 5149,
+          "sha256": "e8d04a19fb2d0567fd01edfd00318d730fbea36cb6cfe3ed103b44a03567b884"
         },
         {
           "path": "ui/reference.css",
@@ -761,7 +761,7 @@
     {
       "id": "meme-library",
       "name": "表情包",
-      "version": "2.6.13",
+      "version": "2.6.14",
       "description": "管理聊天表情，自动识图，通过共享检索模型按语境选图。",
       "category": "entertainment",
       "main": "index.js",
@@ -797,7 +797,7 @@
           "需要宿主提供 embeddings 和 vectorIndex 接口；图片准备服务仅安装 sharp，不再安装 Transformers 或 ONNX Runtime。",
           "检索模型和下载来源统一在 OpenBot 的模型设置中管理；不可用时使用插件的 BM25 关键词索引。"
         ],
-        "changelog": "自制表情默认不再自动收藏，改为核对无误或群友确认后再调用收藏工具（手动收藏同样保留自制表情命名与角色归属）；画表情前先查表情库去重。",
+        "changelog": "请先升级至 OpenBot 0.2.23 或更高版本。适配统一的聊天回复和任务工具，更新表情发送和后台进度查询说明。",
         "components": [
           "commands",
           "hooks",
@@ -808,7 +808,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "b2d563242618fc3d78a52d234f3fbf38f14fc861",
+      "ref": "53e21901e06f1274861f2cdebc174d65ce0d245a",
       "files": [
         {
           "path": "README.md",
@@ -832,8 +832,8 @@
         },
         {
           "path": "index.js",
-          "size": 86163,
-          "sha256": "98876bf9a7cd5e99743fb70dc1f6fbed1bc63bbcf65c42de3273085c7e5ea022"
+          "size": 86120,
+          "sha256": "084381333dff6335aa6776ebd62dbb60f3253befbbab41dae121ca6d14d4c573"
         },
         {
           "path": "mcp.json",
@@ -852,13 +852,13 @@
         },
         {
           "path": "plugin.json",
-          "size": 24624,
-          "sha256": "3e50653e76c9b01f602ab597cead08a0d44b635129b4a3bf973214d7076106ef"
+          "size": 24568,
+          "sha256": "d10eef296d7036f18a79b1487533d43b3427dc13e108056e6a95c7f9b07eee91"
         },
         {
           "path": "skills/stickers/SKILL.md",
-          "size": 1996,
-          "sha256": "603a9e67764756dae39c00673b4b98c2242cfb4dc736d45fb66db9a102002bc6"
+          "size": 1968,
+          "sha256": "9797bf1f8be0a60e3c0a00928a765d2d3a733ad80d327d59c5fd6acc1fa8899f"
         },
         {
           "path": "ui/app.js",
@@ -890,7 +890,7 @@
     {
       "id": "memory",
       "name": "记忆 Plus",
-      "version": "2.10.3",
+      "version": "2.10.4",
       "description": "为统一记忆提供自动召回、人物画像、主题知识、常驻记忆、技能学习和公开资料查证。",
       "category": "assistant",
       "main": "index.js",
@@ -927,7 +927,7 @@
           "请先安装 OpenBot 0.2.7 或支持技能学习和只读查证的兼容版本。",
           "查证公开资料需要在当前聊天启用并授权搜索插件。"
         ],
-        "changelog": "技能学习和历史补扫改到凌晨，优先完成常规整理。同一聊天的线索合并初筛，早上 6 点暂停，次夜接着处理。",
+        "changelog": "请先升级至 OpenBot 0.2.23 或更高版本。定期复查和成员画像改用跨平台的聊天记录与成员查询工具。",
         "components": [
           "hooks",
           "tools",
@@ -936,7 +936,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "b2d563242618fc3d78a52d234f3fbf38f14fc861",
+      "ref": "53e21901e06f1274861f2cdebc174d65ce0d245a",
       "files": [
         {
           "path": "README.md",
@@ -945,8 +945,8 @@
         },
         {
           "path": "followup-runtime.cjs",
-          "size": 5841,
-          "sha256": "b8fd42b5bf55a67ae991e2c6ee1d282335cf9a66e6394dcfdfe9a61b3865ce9c"
+          "size": 5828,
+          "sha256": "571020cbbffbad7c96198cbffcbe793fc14a72083eca8d14b6d8ec74ee9b0f32"
         },
         {
           "path": "image-indexing.cjs",
@@ -1025,8 +1025,8 @@
         },
         {
           "path": "lib/features/channels/channel-dream-followups.cjs",
-          "size": 5598,
-          "sha256": "e2fcc50596b3d6f0b4bb34f840c660c0aac1a767eaa519b0dc82dd86d6f63a5e"
+          "size": 5584,
+          "sha256": "bafb692c256e6f07021b832df27195186560b018a69ae2dd7e0052efb207819d"
         },
         {
           "path": "lib/features/channels/channel-dream-record-selection.cjs",
@@ -1110,8 +1110,8 @@
         },
         {
           "path": "plugin.json",
-          "size": 17553,
-          "sha256": "6d38d331ea55b8fb049a8a5d2be9207c9378b2b6b6b17ec452ae6c3c2ca087ae"
+          "size": 17536,
+          "sha256": "1655faec609174891f4fb63171a8bf5f5798a5c463530f5779659c219339f9ed"
         },
         {
           "path": "process.cjs",
@@ -1190,8 +1190,8 @@
         },
         {
           "path": "skills/memory/SKILL.md",
-          "size": 8648,
-          "sha256": "6a55ab7c4bc029511f613c35f66758ab2cedb5cf385bf709639edb29cc53c0c6"
+          "size": 8536,
+          "sha256": "773649523b36602745f4dcc0353cf0817a9c9b44fae1221162073f93d97cc18e"
         },
         {
           "path": "source-retrieval.cjs",
@@ -1280,8 +1280,8 @@
         },
         {
           "path": "unified-followup.cjs",
-          "size": 14094,
-          "sha256": "bf683d6127f0908638f3a25b8df1d88858ec7bcf2f10abe7e0e827212a88a342"
+          "size": 14081,
+          "sha256": "59673aaea978aff4ba3c60de69771656a9d9f5e1bfe217adbf790072f95c82a9"
         },
         {
           "path": "unified-fork-organizer.cjs",
@@ -1448,7 +1448,7 @@
     {
       "id": "personal-butler",
       "name": "管家",
-      "version": "0.6.0",
+      "version": "0.6.1",
       "description": "为 QQ、微信和飞书聊天整理线索，结合既有记忆继续查证，并跟进有用发现和期限；可按设置同时在群聊中记录群事项。",
       "category": "utility",
       "main": "index.js",
@@ -1479,7 +1479,7 @@
         "requirements": [
           "QQ 与飞书实例在主人私聊使用，群聊功能需在设置中开启。微信 iLink 需要支持绑定聊天授权和后台任务的 OpenBot 构建。"
         ],
-        "changelog": "新增聊天范围设置：可在群聊记录并按期提醒群事项，群与私聊事项完全隔离，默认仍只服务主人私聊。",
+        "changelog": "请先升级至 OpenBot 0.2.23 或更高版本。复查待办时改用跨平台的聊天记录查询工具。",
         "components": [
           "hooks",
           "tools",
@@ -1487,7 +1487,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "cf291d8805d1aabe39f9737761ec15790937f681",
+      "ref": "53e21901e06f1274861f2cdebc174d65ce0d245a",
       "files": [
         {
           "path": "README.md",
@@ -1496,13 +1496,13 @@
         },
         {
           "path": "index.js",
-          "size": 128260,
-          "sha256": "61b103c0bde8a809e4ec2655abc08704e337f6f0cd0bc373152ffa9c65438031"
+          "size": 128247,
+          "sha256": "be56f5136857ba669a8d401e6858451aa340825bcb426b51c996b94fcddb969f"
         },
         {
           "path": "plugin.json",
-          "size": 9782,
-          "sha256": "969befce56e84befb325f4776bb090ad96140bdc6d96c4666a22f0d9d24f75fe"
+          "size": 9753,
+          "sha256": "d0b671c3b4b2ed0dace8d964b0e2706914776fcca112851f84e592806c08ef1d"
         }
       ]
     },
@@ -1551,7 +1551,7 @@
     {
       "id": "search",
       "name": "搜索",
-      "version": "0.3.7",
+      "version": "0.3.8",
       "description": "搜索并核对网页资料、按描述找参考图，或用聊天图片查出处。",
       "category": "utility",
       "main": "index.js",
@@ -1575,14 +1575,14 @@
           "需要 OpenBot 0.1.120 或更高版本。",
           "Google 图片搜索需在已结算的项目启用 Cloud Vision API，并配置允许调用该 API 的 Key。"
         ],
-        "changelog": "AnySearch 报错时显示失败的操作和服务返回的错误码。读取网页时保留原始链接的完整路径。",
+        "changelog": "请先升级至 OpenBot 0.2.23 或更高版本。适配统一的任务进度查询和聊天回复工具，更新搜索结果取回与配图发送说明。",
         "components": [
           "tools",
           "skills"
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "b2d563242618fc3d78a52d234f3fbf38f14fc861",
+      "ref": "53e21901e06f1274861f2cdebc174d65ce0d245a",
       "files": [
         {
           "path": "README.md",
@@ -1596,13 +1596,13 @@
         },
         {
           "path": "plugin.json",
-          "size": 15260,
-          "sha256": "034ee8462c16ac20deaf0ffac296295abf1e7ff28b95483e919f91ce2783ad85"
+          "size": 15251,
+          "sha256": "a178d9d5c140c6a2cc729c9a189daf6860a8d127fb897d2fa3a56f5fe438995c"
         },
         {
           "path": "skills/search/SKILL.md",
-          "size": 5047,
-          "sha256": "d6ee918bcc39aa26e72a34cb9d2b31dc616e27c7cd58afd8fe4a6730619fbddb"
+          "size": 5027,
+          "sha256": "2c169128b09084c4c00b04ca4f2c044216df20fa7e924584973d86ce04d731aa"
         }
       ]
     },
@@ -1667,7 +1667,7 @@
     {
       "id": "watch",
       "name": "Watch 视频阅读",
-      "version": "0.12.2",
+      "version": "0.12.3",
       "description": "在线读取视频或音频，字幕优先，无字幕时本地转写；支持聊天附件、直链、本地媒体和按时间补看。",
       "category": "utility",
       "main": "index.js",
@@ -1688,7 +1688,7 @@
           "角色启用 Skill 和插件的 MCP 工具。读取 Watch 分镜需要支持图片的模型",
           "安装时下载约 486 MB 的语音模型；本地转写可在设置中关闭"
         ],
-        "changelog": "聊天视频按需优先原生读取。Watch 提供抽帧、局部补看和字幕。",
+        "changelog": "请先升级至 OpenBot 0.2.23 或更高版本。适配统一任务工具，更新视频处理进度查询、子代理派发和追问说明。",
         "components": [
           "tools",
           "skills",
@@ -1696,7 +1696,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "b2d563242618fc3d78a52d234f3fbf38f14fc861",
+      "ref": "53e21901e06f1274861f2cdebc174d65ce0d245a",
       "files": [
         {
           "path": "README.md",
@@ -1720,8 +1720,8 @@
         },
         {
           "path": "plugin.json",
-          "size": 15127,
-          "sha256": "ca7ab909e4809c8888d08392566bf09b849591bfe2bec2d6639d76f92b01488c"
+          "size": 15185,
+          "sha256": "9281ddd6e88df288f194fa31e2812f00f3121dac8f64766df74c9020d0959c21"
         },
         {
           "path": "requirements-asr.txt",
@@ -1740,8 +1740,8 @@
         },
         {
           "path": "skills/watch/SKILL.md",
-          "size": 17134,
-          "sha256": "28c6381f6fc80204439d3a3f74ed9a10da526e69f8ce4193f752b09c805fc23a"
+          "size": 17095,
+          "sha256": "cf844613561da45abf28a0d991a7570ee1f2b9944156e91711a233c65c0f04ef"
         },
         {
           "path": "tools/asr.py",
