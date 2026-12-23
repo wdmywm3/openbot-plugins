@@ -890,7 +890,7 @@
     {
       "id": "memewiki",
       "name": "梗百科",
-      "version": "0.3.8",
+      "version": "0.3.9",
       "description": "查梗、解释黑话与出处，支持本地词库和图片卡片。移植自 in1t1a1 的 AstrBot 梗百科。",
       "category": "utility",
       "main": "index.js",
@@ -914,7 +914,7 @@
           "需要读取 catalog-v2.json、支持 50 MiB 插件包的 OpenBot；旧版市场目录不显示此插件。",
           "需要支持 Python 插件依赖的 OpenBot 版本；角色与聊天需授权本插件的 MCP 工具。"
         ],
-        "changelog": "区分查询参数错误和在线词库请求失败，并保留词库返回的 HTTP 状态。",
+        "changelog": "修正测试说明中的本机路径，改用相对路径。",
         "components": [
           "commands",
           "hooks",
@@ -924,7 +924,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "b2d563242618fc3d78a52d234f3fbf38f14fc861",
+      "ref": "7c0d48de4b4bfca87c03f4b74cc8501ad2d622a6",
       "files": [
         {
           "path": "LICENSE",
@@ -933,8 +933,8 @@
         },
         {
           "path": "README.md",
-          "size": 4999,
-          "sha256": "cd731ae6c9ae4ad3beda03d33b93a378e54ce4a409b4840d2a9f174c7a4271e9"
+          "size": 4991,
+          "sha256": "e1869e95fafe90d34eadbf2d62ff46337dc4346a6041f6d1895f48c2414b81b3"
         },
         {
           "path": "data/memes.db",
@@ -958,8 +958,8 @@
         },
         {
           "path": "plugin.json",
-          "size": 9941,
-          "sha256": "24b3d66d6cc683f583346a24dfb1706ee8ff2c67aad594fcb56475276e21ddaa"
+          "size": 9908,
+          "sha256": "ebbc666b7fa34e036b663f4db35815847409516d7e188c0baaff4faa20beb7d5"
         },
         {
           "path": "requirements.lock",
