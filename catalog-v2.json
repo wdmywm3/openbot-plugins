@@ -592,7 +592,7 @@
     {
       "id": "mailbox",
       "name": "邮箱",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "description": "查询、收发和整理邮件，管理 Gmail 会话、标签和草稿，关注新来信。",
       "category": "integration",
       "main": "index.js",
@@ -614,14 +614,14 @@
         "requirements": [
           "Gmail 使用 Google OAuth 授权；其他邮箱使用支持 TLS 的 IMAP / SMTP 服务。"
         ],
-        "changelog": "保留邮箱请求失败时的状态码和已知原因，便于区分服务拒绝和请求错误。",
+        "changelog": "更新邮件正文解析组件，修复依赖中的安全问题。",
         "components": [
           "tools",
           "background"
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "5b94fc62375af6c12dc3cf5546f0ca94221a170e",
+      "ref": "c3908268715f5ed004e3b9b72911a03f93547499",
       "files": [
         {
           "path": "README.md",
@@ -675,18 +675,18 @@
         },
         {
           "path": "package-lock.json",
-          "size": 17833,
-          "sha256": "98b613bcc738cda2f41c96a787f14f037443db581a5893e96f5d380b0c6db08c"
+          "size": 21244,
+          "sha256": "69a4b64ff0ed0bf9b57cdf3116b630b7becc08f454241487e2640b18d0900c25"
         },
         {
           "path": "package.json",
-          "size": 208,
-          "sha256": "7eb0fa15a49341d4a24353f85a6da56f2d6cc486685c1f4820205bb034169c5f"
+          "size": 259,
+          "sha256": "0b82ad5d0892ba59ba6af1ba4e2deda8ffa3189b3229b304296d097dd0fe4e51"
         },
         {
           "path": "plugin.json",
-          "size": 23736,
-          "sha256": "4ea7a76e30d0efa455032a7788baa77246b52efafdd0e488d1d7032396847377"
+          "size": 23703,
+          "sha256": "914e602997377c6bca466ba6972e0708c70a84e85e27ee68e9e654beeb2422f1"
         },
         {
           "path": "process.cjs",
@@ -761,7 +761,7 @@
     {
       "id": "meme-library",
       "name": "表情包",
-      "version": "2.6.14",
+      "version": "2.6.15",
       "description": "管理聊天表情，自动识图，通过共享检索模型按语境选图。",
       "category": "entertainment",
       "main": "index.js",
@@ -797,7 +797,7 @@
           "需要宿主提供 embeddings 和 vectorIndex 接口；图片准备服务仅安装 sharp，不再安装 Transformers 或 ONNX Runtime。",
           "检索模型和下载来源统一在 OpenBot 的模型设置中管理；不可用时使用插件的 BM25 关键词索引。"
         ],
-        "changelog": "请先升级至 OpenBot 0.2.23 或更高版本。适配统一的聊天回复和任务工具，更新表情发送和后台进度查询说明。",
+        "changelog": "更新表情包运行依赖，修复已知安全问题。",
         "components": [
           "commands",
           "hooks",
@@ -808,7 +808,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "53e21901e06f1274861f2cdebc174d65ce0d245a",
+      "ref": "c3908268715f5ed004e3b9b72911a03f93547499",
       "files": [
         {
           "path": "README.md",
@@ -842,8 +842,8 @@
         },
         {
           "path": "package-lock.json",
-          "size": 20840,
-          "sha256": "d144e84a5645e5b82fd47ec8c6d19f65f08db2ebcc17eababd9b7aa4f33b450a"
+          "size": 20188,
+          "sha256": "ad753ca5eb26fb884eb2ab315b3996a7df7bfae9cf5b90bd3e26babbe1d2f541"
         },
         {
           "path": "package.json",
@@ -852,8 +852,8 @@
         },
         {
           "path": "plugin.json",
-          "size": 24568,
-          "sha256": "d10eef296d7036f18a79b1487533d43b3427dc13e108056e6a95c7f9b07eee91"
+          "size": 24483,
+          "sha256": "f69e774e3ed53529d7760e89c3417b2445a28fbb349d8981bb5ad587ae65168b"
         },
         {
           "path": "skills/stickers/SKILL.md",
@@ -981,7 +981,7 @@
     {
       "id": "memory",
       "name": "记忆 Plus",
-      "version": "2.10.4",
+      "version": "2.10.5",
       "description": "为统一记忆提供自动召回、人物画像、主题知识、常驻记忆、技能学习和公开资料查证。",
       "category": "assistant",
       "main": "index.js",
@@ -1018,7 +1018,7 @@
           "请先安装 OpenBot 0.2.7 或支持技能学习和只读查证的兼容版本。",
           "查证公开资料需要在当前聊天启用并授权搜索插件。"
         ],
-        "changelog": "请先升级至 OpenBot 0.2.23 或更高版本。定期复查和成员画像改用跨平台的聊天记录与成员查询工具。",
+        "changelog": "修复 Windows 数据目录较深时记忆库打不开、迁移备份失败的问题。",
         "components": [
           "hooks",
           "tools",
@@ -1027,7 +1027,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "53e21901e06f1274861f2cdebc174d65ce0d245a",
+      "ref": "c3908268715f5ed004e3b9b72911a03f93547499",
       "files": [
         {
           "path": "README.md",
@@ -1201,8 +1201,8 @@
         },
         {
           "path": "plugin.json",
-          "size": 17536,
-          "sha256": "1655faec609174891f4fb63171a8bf5f5798a5c463530f5779659c219339f9ed"
+          "size": 17493,
+          "sha256": "b53e1a110810c84917e9602109f4b07df93d9ad05e8c677331a5bf8a5b9cfa84"
         },
         {
           "path": "process.cjs",
@@ -1296,8 +1296,8 @@
         },
         {
           "path": "storage.cjs",
-          "size": 4833,
-          "sha256": "2a4d05d8226df97cbfb49d7d113873d60e855eca61833af695ef7daf1249d172"
+          "size": 4856,
+          "sha256": "a54009f57ced6461eca0b9f6af53f4c8bd47aa7659e9766741aeb4e3bcee95f2"
         },
         {
           "path": "ui/app.js",
@@ -1411,8 +1411,8 @@
         },
         {
           "path": "unified-migration.cjs",
-          "size": 17682,
-          "sha256": "e0e1496a45a87e95ca62c19fa99765e9a36fd318547a4aeb38e563fbd6718c5d"
+          "size": 17705,
+          "sha256": "904d1f105ca9c2ffa5e4d03eafaf1e8b4ecd33471a0995acce55c9e13dffaee8"
         },
         {
           "path": "unified-on-demand.cjs",
