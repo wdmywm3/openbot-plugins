@@ -6,7 +6,7 @@ const hash = value => crypto.createHash("sha256").update(Buffer.isBuffer(value) 
 function open(root) {
   if (databases.has(root)) return databases.get(root);
   fs.mkdirSync(root, { recursive: true });
-  const db = new DatabaseSync(path.join(root, "memory.sqlite"));
+  const db = new DatabaseSync(path.toNamespacedPath(path.join(root, "memory.sqlite")));
   db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;
     CREATE TABLE IF NOT EXISTS channel_events(channel_id TEXT,chat_id TEXT,event_id TEXT,event_encoding TEXT,event_json BLOB,
       search_text TEXT DEFAULT '',searchable INTEGER DEFAULT 1,sender_id TEXT DEFAULT '',created_at INTEGER DEFAULT 0,PRIMARY KEY(channel_id,chat_id,event_id));

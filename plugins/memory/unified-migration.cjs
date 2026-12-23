@@ -57,7 +57,7 @@ async function writeSnapshot(storage) {
   if (fs.existsSync(path.join(folder, "complete.json"))) return folder;
   fs.mkdirSync(folder, { recursive: true });
   const database = path.join(folder, "legacy-memory.sqlite");
-  await backup(storage.db, database);
+  await backup(storage.db, path.toNamespacedPath(database));
   if (fs.existsSync(chats)) fs.cpSync(chats, path.join(folder, "chats"), { recursive: true, force: true,
     filter(file) { if (fs.lstatSync(file).isSymbolicLink()) throw Error("迁移备份不读取链接目录，请先处理对应旧文件"); return true; } });
   fs.writeFileSync(path.join(folder, "complete.json"), JSON.stringify({ version: 2, createdAt: Date.now(), database: "legacy-memory.sqlite" }));

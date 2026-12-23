@@ -26,6 +26,16 @@ const keep = record => ({ id: record.id, revision: record.revision, action: "kee
 async function drain(scope, options) { let result; for (let i = 0; i < 30; i++) { result = await maintenance.run(ctx, storage, scope, options); if (!result.pending) return result; } assert.fail("maintenance did not finish its bounded pages"); }
 (async () => {
   try {
+    if (process.platform === "win32") {
+      const nested = open(path.join(root, "instance".repeat(15), "conversation".repeat(10)));
+      nested.db.exec("CREATE TABLE path_probe (value INTEGER); INSERT INTO path_probe VALUES (42)");
+      const folder = await require("../plugins/memory/unified-migration.cjs").snapshot(nested);
+      const file = path.join(folder, "legacy-memory.sqlite");
+      assert(file.length > 260);
+      const copy = new DatabaseSync(path.toNamespacedPath(file), { readOnly: true });
+      try { assert.equal(copy.prepare("SELECT value FROM path_probe").get().value, 42); }
+      finally { copy.close(); }
+    }
     const scope = scopeFor("quality"); enabled(scope);
     const noise = create(scope, "今天下载了RVC但尚未测试");
     const stable = create(scope, "长期协助部署时需要知道显存为6GB", { status: "pending", expiresAt: Date.now() + 86400000,
