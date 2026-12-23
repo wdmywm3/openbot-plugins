@@ -55,7 +55,7 @@ OpenBot 接入、MCP 服务与卡片渲染在本包内实现，不依赖 AstrBot
 ```powershell
 python -X utf8 -B -m unittest discover -s tests -p memewiki_test.py -v
 $env:MEMEWIKI_TEST_PYTHON = '你的 Python 路径'
-node tests/memewiki-host.cjs D:\Desktop\openbot
+node tests/memewiki-host.cjs ..\openbot
 ```
 
 测试覆盖本地查询、在线结果解析与缓存、增量恢复、PNG、真实 MCP 与宿主工作进程、聊天隔离、管理操作版本冲突、预查失败，以及管理页增删改和窄屏布局。

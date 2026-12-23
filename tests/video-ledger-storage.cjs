@@ -1,6 +1,6 @@
 "use strict";
 // Explicit host checkout argument; production plugins still use only ctx.api.
-// node tests/video-ledger-storage.cjs D:/Desktop/openbot
+// node tests/video-ledger-storage.cjs ../openbot
 const assert = require("node:assert/strict"), fs = require("node:fs"), os = require("node:os"), path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { fixture } = require("./butler.cjs");
