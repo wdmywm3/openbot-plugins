@@ -1,0 +1,231 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "life-search",
+  "version": "0.5.0",
+  "description": "查商品、快递、附近服务、天气、油价和出行。麦当劳自取下单和高德叫车需单独开启并逐笔确认。",
+  "extensions": {
+    "com.openbot": {
+      "displayName": "生活搜索",
+      "category": "utility",
+      "icon": "search",
+      "apiVersion": 1,
+      "main": "process.cjs",
+      "permissions": ["secret", "network", "process", "mcp", "state", "reply", "jobs", "conversation", "conversation:notify"],
+      "networkHosts": ["gw-openapi.zhidemai.com", "restapi.amap.com", "flyai.open.fliggy.com", "hema-infra-center.oss-cn-zhangjiakou.aliyuncs.com", "v3.api.haodanku.com", "mcp.amap.com", "mcp.mcd.cn", "poll.kuaidi100.com", "*.qweatherapi.com", "apis.juhe.cn"],
+      "requiredFeatures": ["pluginProcessCancellation", "conversationDelivery", "ownerPrivateChatLookup", "livePluginConfig"],
+      "dependencies": {
+        "node": { "lockfile": "package-lock.json" }
+      },
+      "execution": {
+        "concurrency": "parallel",
+        "process": { "protocol": 1, "command": "node", "entry": "process.cjs", "concurrency": 3, "cancellation": "cooperative" }
+      },
+      "metadata": {
+        "usage": "主人私聊可直接查盒马门店。其他服务按需在实例中配置。",
+        "changelog": "新增公交换乘、天气、油价、快递查询和可选的私聊物流提醒。"
+      },
+      "configSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "fuelPlan": {
+            "type": "string", "scope": "instance", "title": "聚合数据油价接口", "enum": ["540", "48"], "default": "540",
+            "ui": { "enumLabels": ["540 · 今日国内油价查询", "48 · 全国省市今日油价"] },
+            "description": "选择与已申请的 Key 对应的接口。"
+          },
+          "parcelAlerts": {
+            "type": "boolean", "scope": "instance", "title": "允许订阅快递提醒", "default": false,
+            "description": "主人私聊发送 /订阅快递 快递公司 单号 [手机后四位]。在线时每单约 6 小时查一次，最长 7 天，会消耗快递100额度。关闭后暂停。"
+          },
+          "enableOrders": {
+            "type": "boolean", "scope": "instance", "default": false, "title": "允许准备订单",
+            "description": "勾选平台、保存后绑定下单凭据。主人须在原私聊发送完整确认指令，两分钟内有效。"
+          },
+          "mcdOrders": {
+            "type": "boolean", "scope": "instance", "default": false, "title": "麦当劳到店自取",
+            "description": "本人在 open.mcd.cn/mcp 登录并激活 Token。确认后创建订单，在麦当劳 App 手动付款。",
+            "ui": { "when": { "field": "enableOrders", "equals": true } }
+          },
+          "taxiSigned": {
+            "type": "boolean", "scope": "instance", "default": false, "title": "我已完成高德授权和免密签约，允许叫车",
+            "description": "高德地图 App → 打车 → 个人中心 → 安全中心 → 录音录像授权。我的 → 设置 → 账号与安全 → 支付设置 → 高德打车免密支付管理。实际费用由高德扣款，关闭此项不会解约。",
+            "ui": { "when": { "field": "enableOrders", "equals": true } }
+          },
+          "walmartServerId": {
+            "type": "string", "scope": "instance", "maxLength": 160, "default": "",
+            "title": "沃尔玛商品 MCP 服务 ID（可选）",
+            "description": "留空关闭。查询时向所选服务发送商品名、地标附近坐标和区划代码。"
+          }
+        }
+      },
+      "ui": {
+        "version": 1,
+        "layout": "settings",
+        "chatAudiences": ["private:owner"],
+        "sections": [
+          {
+            "id": "services",
+            "title": "服务密钥",
+            "fields": [],
+            "widgets": [
+              { "type": "secret", "key": "hainaKey", "title": "商品 · 海纳 API Key" },
+              { "type": "secret", "key": "amapKey", "title": "附近与公交 · 高德 Web 服务 Key" },
+              { "type": "secret", "key": "flyaiKey", "title": "出行 · 飞猪 AI API Key" },
+              { "type": "secret", "key": "haodankuKey", "title": "优惠 · 好单库推广应用 API Key" },
+              { "type": "secret", "key": "mcdToken", "title": "麦当劳 · 本人 MCP Token" },
+              { "type": "secret", "key": "taxiKey", "title": "高德打车 · 本人 Web 服务 Key" }
+            ]
+          },
+          { "id": "daily", "title": "日常查询", "fields": ["fuelPlan", "parcelAlerts"],
+            "widgets": [
+              { "type": "secret", "key": "kuaidiKey", "title": "快递100 · 授权 Key" },
+              { "type": "secret", "key": "kuaidiCustomer", "title": "快递100 · Customer" },
+              { "type": "secret", "key": "qweatherHost", "title": "和风天气 · API Host" },
+              { "type": "secret", "key": "qweatherKey", "title": "和风天气 · API KEY" },
+              { "type": "secret", "key": "fuelKey", "title": "聚合数据 · 油价 Key" },
+              { "type": "action", "action": "check-access" }
+            ] },
+          { "id": "orders", "title": "下单授权与签约", "fields": ["enableOrders", "mcdOrders", "taxiSigned"],
+            "widgets": [
+              { "type": "action", "action": "bind-orders", "when": { "field": "enableOrders", "equals": true } },
+              { "type": "action", "action": "revoke-orders" }
+            ] },
+          {
+            "id": "stores",
+            "title": "本地商超",
+            "fields": ["walmartServerId"]
+          }
+        ]
+      },
+      "background": { "export": "pollParcels", "intervalSeconds": 900, "startupDelaySeconds": 75 },
+      "actions": [
+        { "id": "check-parcel", "kind": "job", "export": "checkParcel", "permission": "owner", "timeoutMs": 45000,
+          "inputSchema": { "type": "object", "additionalProperties": false, "required": ["id"],
+            "properties": { "id": { "type": "string", "maxLength": 12 } } } },
+        { "id": "bind-orders", "kind": "native", "export": "bindOrders", "title": "验证并绑定所选下单凭据",
+          "resultTemplate": "{message}", "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} } },
+        { "id": "revoke-orders", "kind": "native", "export": "revokeOrders", "title": "撤销本实例下单授权",
+          "resultTemplate": "{message}", "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} } },
+        { "id": "check-access", "kind": "native", "export": "checkAccess", "title": "检查凭据与打车、点餐连接",
+          "resultTemplate": "{message}", "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} } }
+      ],
+      "commands": [
+        { "name": "parcelwatch", "aliases": ["订阅快递"], "description": "订阅、列出或停止快递提醒",
+          "scope": "private", "permission": "owner", "responseMode": "direct", "export": "watch" },
+        { "name": "lifeconfirm", "aliases": ["确认订单"], "description": "在原私聊确认这一笔订单",
+          "scope": "private", "permission": "owner", "responseMode": "direct", "export": "confirm" }
+      ],
+      "tools": [
+        {
+          "name": "search_products", "export": "products",
+          "scope": "private", "permission": "owner", "effect": "read", "mutating": false,
+          "description": "用 query 选查海纳商品，或单独用 imageUrl 找相似款。比价、参数和口碑用具体型号。SKU 价格定期更新。查附近沃尔玛填商品名和 walmart。查快递只传 parcel 和可选的 limit。",
+          "inputSchema": {
+            "type": "object", "additionalProperties": false,
+            "properties": {
+              "query": { "type": "string", "minLength": 1, "maxLength": 200, "description": "商品名、型号或榜单关键词" },
+              "imageUrl": { "type": "string", "maxLength": 4096, "description": "用户提供的公开图片网址，仅用于图搜" },
+              "parcel": {
+                "type": "object", "additionalProperties": false, "required": ["carrier", "number"],
+                "description": "快递100物流查询。仅用本人提供的运单。提醒须本人私聊发 /订阅快递 快递公司 单号 [手机后四位]。",
+                "properties": {
+                  "carrier": { "type": "string", "maxLength": 40, "description": "快递公司或快递100编码" },
+                  "number": { "type": "string", "minLength": 6, "maxLength": 40 },
+                  "phoneLast4": { "type": "string", "maxLength": 4, "description": "顺丰和中通需收寄件人手机号后四位" },
+                  "to": { "type": "string", "maxLength": 48, "description": "仅预计送达时填目的省市区，不填详细地址" }
+                }
+              },
+              "walmart": {
+                "type": "object", "additionalProperties": false, "required": ["city", "center"],
+                "description": "仅查沃尔玛大卖场。使用用户指定的城市和公共地标，不能与图搜或 include 合用。",
+                "properties": {
+                  "city": { "type": "string", "minLength": 1, "maxLength": 40 },
+                  "center": { "type": "string", "minLength": 1, "maxLength": 80 }
+                }
+              },
+              "include": {
+                "type": "array", "minItems": 1, "maxItems": 7,
+                "items": { "type": "string", "enum": ["items", "deals", "rankings", "overview", "variants", "specs", "reviews"] },
+                "description": "每项调用一次。默认只查 items 商品报价。可选 deals 优惠步骤、rankings 热榜、overview 简介、variants 同规格比价、specs 参数、reviews 优缺点及出处。"
+              },
+              "limit": { "type": "integer", "minimum": 1, "maximum": 10, "default": 5 }
+            }
+          }
+        },
+        {
+          "name": "search_nearby", "export": "nearby",
+          "scope": "private", "permission": "owner", "effect": "read", "mutating": false,
+          "description": "默认高德查地点，hema 查名录，均填 city 和 query。meituan 查好单库美团商品券，附近加 city 和 center。merchant_coupon 用 query 传门店分享链接。flash 列闪购活动，指定 activityId 取推广链接。brand 用 query 查品牌入口。mcd 用 city、center 查自取门店，改用 storeCode 查菜单，可加 query 筛选或 mealCode 查详情。仅本人要求查单时用 orders。",
+          "inputSchema": {
+            "type": "object", "additionalProperties": false,
+            "properties": {
+              "source": { "type": "string", "enum": ["amap", "hema", "meituan", "merchant_coupon", "flash", "brand", "mcd", "weather", "fuel"],
+                "description": "weather 填 city 和可选 district。fuel 用 city 填省份或直辖市，查各油号参考价。" },
+              "weather": { "type": "string", "enum": ["now", "daily", "rain", "air", "indices", "alerts"],
+                "description": "天气默认实况。逐日预报用 daily，limit 为天数。rain 短时降水，air 空气，indices 生活指数，alerts 预警。" },
+              "activityId": { "type": "string", "maxLength": 20 },
+              "storeCode": { "type": "string", "maxLength": 80 },
+              "beCode": { "type": "string", "maxLength": 80 },
+              "mealCode": { "type": "string", "maxLength": 80 },
+              "orders": { "type": "boolean", "description": "麦当劳近期订单，加 orderId 查详情" },
+              "orderId": { "type": "string", "maxLength": 80 },
+              "city": { "type": "string", "minLength": 1, "maxLength": 40 },
+              "district": { "type": "string", "minLength": 1, "maxLength": 40, "description": "盒马名录或天气查询的区县" },
+              "query": { "type": "string", "minLength": 1, "maxLength": 512 },
+              "center": { "type": "string", "minLength": 1, "maxLength": 80, "description": "用户指定的公共地标" },
+              "radius": { "type": "integer", "minimum": 1, "maximum": 50000, "description": "以地标为中心的半径，默认 2000 米" },
+              "limit": { "type": "integer", "minimum": 1, "maximum": 10, "default": 5 }
+            }
+          }
+        },
+        {
+          "name": "search_travel", "export": "travel",
+          "scope": "private", "permission": "owner", "effect": "read", "mutating": false,
+          "description": "飞猪车票和航班填起终城市及日期，酒店填目的地及入住离店日期，poi 填目的城市。keyword 查旅游商品，ai 查复杂行程，marriott_package 查万豪套餐，均填 keyword。保留模糊报价。taxi 用高德即时询价，填上下车点和城市全称。仅本人查用车订单用 taxi_orders。",
+          "inputSchema": {
+            "type": "object", "additionalProperties": false, "required": ["type"],
+            "properties": {
+              "type": { "type": "string", "enum": ["train", "flight", "hotel", "keyword", "ai", "poi", "marriott_hotel", "marriott_package", "taxi", "taxi_orders", "transit"],
+                "description": "公交地铁换乘用 transit，传 originCity 和起终点地标，跨城加 destinationCity。" },
+              "strategy": { "type": "string", "enum": ["recommended", "cheapest", "transfers", "walking", "no_subway", "subway", "fastest"],
+                "description": "公交偏好依次为推荐、最省钱、少换乘、少步行、不坐地铁、地铁优先、用时短" },
+              "time": { "type": "string", "description": "公交出发时间 HH:mm" },
+              "origin": { "type": "string", "minLength": 1, "maxLength": 80, "description": "出发城市或上车点" },
+              "destination": { "type": "string", "minLength": 1, "maxLength": 80, "description": "目的城市或下车点" },
+              "originCity": { "type": "string", "maxLength": 40, "description": "打车和公交必填，如杭州市" },
+              "destinationCity": { "type": "string", "maxLength": 40, "description": "同城可省略" },
+              "vehicle": { "type": "string", "enum": ["经济","特惠","优享","专车","商务","豪华","出租车"] },
+              "date": { "type": "string", "description": "出发或入住日期 YYYY-MM-DD" },
+              "checkOut": { "type": "string", "description": "查酒店必填离店日期" },
+              "keyword": { "type": "string", "minLength": 1, "maxLength": 300, "description": "关键词或旅行需求，仅传查询所需信息" },
+              "limit": { "type": "integer", "minimum": 1, "maximum": 10, "default": 5 }
+            }
+          }
+        },
+        {
+          "name": "prepare_order", "export": "prepare", "when": { "field": "enableOrders", "equals": true },
+          "scope": "private", "permission": "owner", "effect": "write", "mutating": true,
+          "description": "仅在主人要下单或叫车时核价。麦当劳自取沿用查店的 city、center 和 storeCode，填 items。高德填上下车点、城市全称及一种车型。向主人完整展示返回的确认指令及有效期，不代发。无提交或支付参数。",
+          "inputSchema": {
+            "type": "object", "additionalProperties": false, "required": ["service"],
+            "properties": {
+              "service": { "type": "string", "enum": ["mcd", "taxi"] },
+              "city": { "type": "string", "maxLength": 40 },
+              "center": { "type": "string", "maxLength": 80 },
+              "storeCode": { "type": "string", "maxLength": 80 },
+              "takeWayCode": { "type": "string", "maxLength": 40, "description": "按核价返回的可选取餐方式填写" },
+              "items": { "type": "array", "minItems": 1, "maxItems": 8,
+                "items": { "type": "object", "additionalProperties": false, "required": ["productCode", "quantity"],
+                  "properties": { "productCode": { "type": "string", "maxLength": 80 }, "quantity": { "type": "integer", "minimum": 1, "maximum": 10 } } } },
+              "origin": { "type": "string", "maxLength": 80 },
+              "destination": { "type": "string", "maxLength": 80 },
+              "originCity": { "type": "string", "maxLength": 40 },
+              "destinationCity": { "type": "string", "maxLength": 40 },
+              "vehicle": { "type": "string", "enum": ["经济","特惠","优享","专车","商务","豪华","出租车"] }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
