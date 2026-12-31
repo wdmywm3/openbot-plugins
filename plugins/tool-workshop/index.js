@@ -110,7 +110,12 @@ async function execute(ctx, draft, input, timeoutMs) {
 module.exports.manage = async function manage(ctx) {
   privateOwner(ctx);
   const input = ctx.input || {}, state = registry(await ctx.api.getState(STATE_KEY, "chat"));
-  if (input.action === "list") return { tools: state.tools.map(describe), limit: MAX_TOOLS };
+  if (input.action === "list") return { tools: state.tools.map(item => {
+    const view = describe(item);
+    if (item.saved && item.saved.revision !== item.revision)
+      return { ...view, title: item.saved.title, description: item.saved.description, draftTitle: item.draft.title };
+    return view;
+  }), limit: MAX_TOOLS };
   const id = validId(input.id);
   if (input.action === "read") return copy(find(state, id));
   if (input.action === "draft") {

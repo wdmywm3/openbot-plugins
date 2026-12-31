@@ -1,7 +1,7 @@
 {
   "id": "dice-maiden",
   "name": "骰娘",
-  "version": "1.3.5",
+  "version": "1.3.6",
   "requiredFeatures": [
     "pluginSettingScopes"
   ],
@@ -14,7 +14,7 @@
     "requirements": [
       "群聊暗骰需要能向群成员发起私聊的实例。"
     ],
-    "changelog": "群聊暗骰优先通过通用私聊接口发送，保留 QQ 网关回退。"
+    "changelog": "修复同时检定时角色卡的理智和技能数值被覆盖的问题。"
   },
   "description": "通用/暗骰、丰富骰式、CoC 7 版检定、对抗检定、角色卡和疯狂症状",
   "main": "index.js",

@@ -306,16 +306,43 @@ module.exports.watch_search = async ctx => {
   if (jobId && !/^[a-f0-9]{32}$/.test(jobId)) throw Error("视频记录编号无效");
   const found = await ctx.api.vectorIndex({ action: "rank", collection: "transcripts", query, limit: 12, threshold: 0.7,
     ...(jobId ? { filter: { job_id: jobId } } : {}), timeoutMs: 15000 });
-  const matches = [];
-  for (const hit of found.matches || []) {
+  const matches = [], pages = new Map(), failures = new Set(), checked = new Set();
+  const candidates = (found.matches || []).map(hit => hit.metadata).filter(meta =>
+    /^[a-f0-9]{32}$/.test(meta?.job_id) && (!jobId || meta.job_id === jobId) && Number.isInteger(meta.segment) && meta.segment >= 0);
+  let unavailable = 0;
+  for (const meta of candidates) {
+    ctx.signal?.throwIfAborted();
+    const key = meta.job_id + ":" + meta.segment;
+    if (failures.has(key) || checked.has(key)) continue;
+    checked.add(key);
+    const batch = candidates.filter(row => row.job_id === meta.job_id && row.segment >= meta.segment && row.segment < meta.segment + 32);
     try {
-      const meta = hit.metadata, page = await call(ctx, "watch_transcript", { job_id: meta.job_id, offset: meta.segment, limit: 1 });
-      const segment = page.segments?.[0];
-      if (segment && String(segment.text || "").slice(0, 6000) === meta.original) matches.push({ job_id: meta.job_id, start: segment.start, end: segment.end, text: segment.text });
-    } catch { /* Deleted, expired or out-of-scope jobs cannot be recalled from a derived index. */ }
+      if (!pages.has(key)) {
+        const end = Math.max(...batch.map(row => row.segment));
+        const page = await call(ctx, "watch_transcript", { job_id: meta.job_id, offset: meta.segment, limit: end - meta.segment + 1 });
+        if (!Array.isArray(page.segments) || (page.job_id && page.job_id !== meta.job_id)
+          || (page.offset != null && page.offset !== meta.segment)) throw Error("字幕回执与请求不符");
+        // Large subtitles can end a page early. Only cache the returned range.
+        for (const [i, segment] of page.segments.entries()) pages.set(meta.job_id + ":" + (meta.segment + i), segment);
+      }
+      const segment = pages.get(key);
+      if (segment && String(segment.text || "").slice(0, 6000) === meta.original)
+        matches.push({ job_id: meta.job_id, start: segment.start, end: segment.end, text: segment.text });
+      else unavailable++;
+    } catch (error) {
+      ctx.signal?.throwIfAborted();
+      if (error.name === "AbortError" || permissionFailure(error)) throw error;
+      for (const row of batch) {
+        const entry = row.job_id + ":" + row.segment;
+        if (!pages.has(entry)) failures.add(entry);
+      }
+    }
     if (matches.length >= 6) break;
   }
-  return { matches, retrieval: found.mode, instruction: "结果来自已经读取的字幕或转写。需要确认画面时按时间补看；未命中不代表未读取区间里没有相关内容。" };
+  return { matches, retrieval: found.mode,
+    ...(failures.size ? { failed: failures.size, warning: `${failures.size} 条候选字幕读取失败。` } : {}),
+    ...(unavailable ? { unverified: unavailable } : {}),
+    instruction: "结果来自已核对的字幕或转写。需要确认画面时按时间补看。未核实的片段不能排除相关内容。" };
 };
 
 // BEGIN SHARED TOOL ERRORS

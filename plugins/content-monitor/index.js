@@ -161,24 +161,81 @@ function normalizeSubscription(value, index) {
   };
 }
 
-function matchesFilter(item, subscription) {
-  const haystack = `${item.title} ${item.summary} ${item.author}`.toLowerCase();
-  if (subscription.exclude.some((word) => haystack.includes(word.toLowerCase()))) return false;
-  return !subscription.include.length || subscription.include.some((word) => haystack.includes(word.toLowerCase()));
+function fingerprint(value) {
+  let hash = 14695981039346656037n;
+  for (const char of value) hash = BigInt.asUintN(64, (hash ^ BigInt(char.codePointAt(0))) * 1099511628211n);
+  return hash.toString(16);
 }
-async function matchesSemantic(ctx, item, subscription) {
-  const text = `${item.title || ""} ${item.summary || ""} ${item.author || ""}`.slice(0, 4000);
-  if (!subscription.semantic || !subscription.include.length || subscription.exclude.some(word => text.toLowerCase().includes(word.toLowerCase()))
-    || !ctx.api.vectorIndex || !(await ctx.api.getCapabilities?.())?.features?.hybridRetrieval) return false;
-  try {
-    const records = subscription.include.map((text, index) => ({ id: String(index), revision: 1, text }));
-    let fingerprint = 14695981039346656037n;
-    for (const char of String(subscription.id)) fingerprint = BigInt.asUintN(64, (fingerprint ^ BigInt(char.codePointAt(0))) * 1099511628211n);
-    const collection = `subscription-${fingerprint.toString(16)}`;
+
+async function prepareFilter(ctx, subscription, cursor) {
+  const caps = await ctx.api.getCapabilities?.();
+  if (!ctx.api.vectorIndex || !caps?.features?.hybridRetrieval) throw Error("语义检索不可用");
+  const collection = "subscription-" + fingerprint(subscription.id);
+  const records = subscription.include.map((text, index) => ({ id: index + "-" + fingerprint(text), revision: 1, text }));
+  const model = await ctx.api.embeddings?.({ action: "status" });
+  if (model && !model.ready) throw Error("检索模型尚未就绪");
+  const version = fingerprint(JSON.stringify([subscription.include, model?.id, model?.version]));
+  if (cursor.filterVersion !== version) {
     await ctx.api.vectorIndex({ action: "sync", collection, scope: "channel", records, complete: true, timeoutMs: 60000 });
-    const found = await ctx.api.vectorIndex({ action: "rank", collection, scope: "channel", records, query: text, limit: 1, threshold: 0.72, timeoutMs: 15000 });
-    return !!found.matches?.some(hit => hit.similarity >= 0.72);
-  } catch { return false; }
+    cursor.filterVersion = version;
+  }
+  return { collection, scope: "channel", records };
+}
+
+async function filterUpdates(ctx, subscription, cursor, allItems, force) {
+  const source = fingerprint(JSON.stringify([subscription.provider, subscription.source]));
+  const deferred = cursor.filterSource === source ? cursor.pendingFilters || [] : [];
+  const seen = new Set(list(cursor.seenIds));
+  const candidates = new Map(deferred.map(entry => [entry.item.id, entry]));
+  for (const item of allItems) {
+    if (!candidates.has(item.id)) candidates.set(item.id, { item, attempts: 0 });
+  }
+  const fresh = [], pending = [];
+  let prepared, errorCode = "", pendingSize = 0;
+  for (const entry of candidates.values()) {
+    const { item } = entry;
+    if (seen.has(item.id) || !subscription.events.includes(item.type)) continue;
+    const content = `${item.title} ${item.summary} ${item.author}`;
+    const haystack = content.toLowerCase();
+    const contains = word => haystack.includes(word.toLowerCase());
+    if (subscription.exclude.some(contains)) continue;
+    if (!subscription.include.length || subscription.include.some(contains)) {
+      fresh.push(item);
+      continue;
+    }
+    if (!subscription.semantic) continue;
+    throwIfCanceled(ctx);
+    if ((entry.attempts < 3 || force) && hasBudget(ctx, prepared ? 15000 : 75000)) {
+      try {
+        // A failed setup is shared by the rest of this batch as well.
+        prepared ??= prepareFilter(ctx, subscription, cursor);
+        const result = await ctx.api.vectorIndex({ ...await prepared, action: "rank", semanticOnly: true, query: content.slice(0, 4000),
+          limit: 1, threshold: 0.72, timeoutMs: 15000 });
+        if (result?.mode === "text" || result?.missing > 0 || !Array.isArray(result?.matches)) throw Error("未取得语义检索结果");
+        if (result.matches.some(hit => hit.similarity >= 0.72)) fresh.push(item);
+        continue;
+      } catch (error) {
+        throwIfCanceled(ctx);
+        delete cursor.filterVersion;
+        entry.errorCode = error?.code || "MONITOR_FILTER_FAILED";
+        entry.attempts = Math.min(3, entry.attempts + 1);
+      }
+    }
+    // Retain an unconfirmed item even if it rolls off the next feed page.
+    errorCode ||= entry.errorCode || "";
+    pendingSize += JSON.stringify(entry).length;
+    if (pending.length >= 100) throw Error("待复查的订阅内容超过 100 条，请恢复检索后执行 /monitorcheck");
+    if (pendingSize > 180000) throw Error(`待复查的订阅内容共 ${pendingSize} 字符，超过 180000 字符上限`);
+    pending.push(entry);
+  }
+  // Keep recovered items until the corresponding delivery has a durable marker.
+  const matched = new Set(fresh.map(item => item.id));
+  cursor.pendingFilters = [...pending, ...deferred.filter(entry => matched.has(entry.item.id))];
+  cursor.filterSource = source;
+  const blocked = new Set(pending.map(entry => entry.item.id));
+  const warning = pending.length ? `${pending.length} 条更新待语义复查` +
+    (pending.some(entry => entry.attempts >= 3) ? "，请恢复检索后执行 /monitorcheck" : "") : "";
+  return { fresh, blocked, warning, errorCode };
 }
 
 function renderEvent(subscription, item, eventType) {
@@ -393,10 +450,7 @@ async function poll(ctx, options = {}) {
         ? await fetchRss(ctx.api, subscription)
         : await fetchBilibili(ctx.api, subscription);
       const allItems = fetched.items;
-      const items = [];
-      for (const item of allItems) if (matchesFilter(item, subscription) || await matchesSemantic(ctx, item, subscription)) items.push(item);
-      const itemIds = allItems.map((item) => item.id).filter(Boolean).slice(0, 100);
-      const seen = new Set(list(cursor.seenIds));
+      const itemIds = [...new Set(allItems.map(item => item.id).filter(Boolean))].slice(0, 100);
       const checkedAt = Date.now();
       if (!cursor.initializedAt) {
         cursor = {
@@ -418,6 +472,7 @@ async function poll(ctx, options = {}) {
         const key = deliveryKey(item, eventType);
         const delivery = cursor.pendingDeliveries[key] || { item, eventType, deliveredChatIds: [] };
         cursor.pendingDeliveries[key] = delivery;
+        if (item.id) cursor.pendingFilters = cursor.pendingFilters.filter(entry => entry.item.id !== item.id);
         await commit();
         if (!await pushEvent(ctx, subscription, delivery, commit)) return false;
         delete cursor.pendingDeliveries[key];
@@ -430,7 +485,7 @@ async function poll(ctx, options = {}) {
         pushed += 1;
         return true;
       };
-      const fresh = items.filter((item) => !seen.has(item.id) && subscription.events.includes(item.type));
+      const { fresh, blocked, warning, errorCode } = await filterUpdates(ctx, subscription, cursor, allItems, options.force);
       fresh.sort((a, b) => Number(a.publishedAt || 0) - Number(b.publishedAt || 0) || Number(b.order || 0) - Number(a.order || 0));
       for (const item of fresh) {
         if (!await deliver(item, item.type)) {
@@ -448,18 +503,19 @@ async function poll(ctx, options = {}) {
       }
       cursor = {
         ...cursor,
-        seenIds: [...new Set([...itemIds, ...list(cursor.seenIds)])].slice(0, 100),
+        seenIds: [...new Set([...itemIds.filter(id => !blocked.has(id)), ...list(cursor.seenIds)])].slice(0, 100),
         lastPublishedAt: Math.max(Number(cursor.lastPublishedAt || 0), ...allItems.map((item) => Number(item.publishedAt || 0))),
         liveStatus: fetched.live?.status || cursor.liveStatus || "unknown",
         lastCheckedAt: checkedAt,
         lastSuccessAt: checkedAt,
-        lastError: "",
-        lastErrorCode: "",
+        lastError: warning,
+        lastErrorCode: errorCode,
         consecutiveFailures: 0,
         nextRetryAt: 0,
       };
       await commit();
-      summaries.push(`${subscription.name}：${fresh.length ? `发现 ${fresh.length} 条更新` : "无更新"}`);
+      const summary = [fresh.length ? `发现 ${fresh.length} 条更新` : "", warning].filter(Boolean).join("，");
+      summaries.push(`${subscription.name}：${summary || "无更新"}`);
     } catch (error) {
       throwIfCanceled(ctx);
       const current = cursors[subscription.id] && typeof cursors[subscription.id] === "object" ? cursors[subscription.id] : cursor;

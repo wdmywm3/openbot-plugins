@@ -57,16 +57,62 @@ function imapError(error, phase) {
   return failure("MAIL_" + phase[0], phase[1] + suffix + "。");
 }
 
-async function withInbox(settings, perform, folder = "INBOX", writable = false) {
+// Keep one read-only connection per resident process. Never keep a run's ctx
+// or API callbacks. A signal is only a hint to check the durable UID cursor.
+function createListener(signal) {
+  let current, expiry, reconnect, lastRetry = 0;
+  function stop() {
+    clearTimeout(expiry);
+    clearTimeout(reconnect);
+    const old = current;
+    current = null;
+    old?.client.close();
+  }
+  function retain(box, settings) {
+    const { client, namespace } = box;
+    if (!client.capabilities.has("IDLE") && !client.capabilities.has("IMAP4rev2")) { stop(); return false; }
+    const key = hash([namespace, settings.pass]);
+    // Expire if the host stops renewing this watch (permission loss, etc.).
+    clearTimeout(expiry);
+    clearTimeout(reconnect);
+    expiry = setTimeout(stop, 5 * 60_000);
+    expiry.unref();
+    if (current?.key === key && current.client.usable) return false;
+    const old = current;
+    current = { client, key, namespace };
+    old?.client.close();
+    client.on("exists", ({ count, prevCount }) => {
+      if (current?.client === client && count > prevCount) signal();
+    });
+    client.once("close", () => {
+      if (current?.client !== client) return;
+      current = null;
+      // One early retry on a dropped socket. Repeated failures fall back
+      // to the regular poll instead of keeping a failing server busy.
+      if (Date.now() - lastRetry >= 60_000) {
+        reconnect = setTimeout(() => { lastRetry = Date.now(); signal(); }, 3000);
+        reconnect.unref();
+      }
+    });
+    void client.idle().catch(() => {}).finally(() => {
+      if (current?.client === client) stop();
+    });
+    return true;
+  }
+  return { retain, stop, signal, active: namespace => current?.namespace === namespace && !!current?.client.idling };
+}
+
+async function withInbox(settings, perform, folder = "INBOX", writable = false, listener) {
   if (!folder || folder.length > 256 || /[\x00-\x1f\x7f]/.test(folder)) throw failure("MAIL_FOLDER", "邮件文件夹名称无效。");
   const client = new ImapFlow({ host: settings.host, port: settings.port, auth: { user: settings.user, pass: settings.pass },
     secure: true, tls: { minVersion: "TLSv1.2", rejectUnauthorized: true }, logger: false, emitLogs: false,
-    disableAutoIdle: true, disableCompression: true, connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 10000,
+    disableAutoIdle: true, disableCompression: true, connectionTimeout: 8000, greetingTimeout: 8000,
+    socketTimeout: listener ? 30 * 60_000 : 10000, maxIdleTime: 25 * 60_000,
     maxLiteralSize: 256 * 1024, maxResponseSize: 512 * 1024, maxLineLength: 256 * 1024,
     clientInfo: { name: "OpenBot Mailbox", version } });
   // Socket errors are also surfaced by the outstanding IMAP operation.
   client.on("error", () => {});
-  let phase = ["CONNECT", "连接 IMAP 服务器失败"];
+  let retained = false, phase = ["CONNECT", "连接 IMAP 服务器失败"];
   try {
     await client.connect();
     phase = ["OPEN", "打开邮件文件夹失败"];
@@ -78,12 +124,13 @@ async function withInbox(settings, perform, folder = "INBOX", writable = false) 
     if (folder.toUpperCase() !== "INBOX") parts.push(folder);
     const box = { client, mailbox, folder, namespace: hash(parts) };
     phase = writable ? ["CHANGE", "更新邮件失败"] : ["FETCH", "读取邮件文件夹失败"];
-    return await perform(box);
+    const result = await perform(box);
+    if (listener && !result?.reset && !writable && folder === "INBOX") retained = listener.retain(box, settings);
+    return result;
   } catch (error) {
     throw imapError(error, phase);
   } finally {
-    // Each operation owns its TLS connection. No IDLE session survives cancellation.
-    client.close();
+    if (!retained) client.close();
   }
 }
 
@@ -174,10 +221,13 @@ async function read(box, id, limit = BODY_CHARS) {
   return { ...info, text: clip(text, limit), hasTextPart: true, truncated: bytes.length > BODY_BYTES || text.length > limit };
 }
 
-async function changes(box, watch) {
+async function changes(box, watch, verify = false) {
   if (watch.namespace !== box.namespace) return { reset: true };
-  const high = Math.min(watch.after + UID_WINDOW, box.mailbox.uidNext - 1);
-  if (high <= watch.after) return { after: watch.after, messages: [] };
+  const last = box.mailbox.uidNext - 1;
+  const high = Math.min(watch.after + UID_WINDOW, last);
+  if (!Number.isSafeInteger(watch.after) || watch.after < 0 || high < watch.after)
+    throw failure("MAIL_UID_REVERSED", "收件箱编号早于上次检查位置。");
+  if (high === watch.after) return { after: watch.after, messages: [], coverage: "complete" };
   const ids = await matchingUids(box, { ...watch.criteria, uid: (watch.after + 1) + ":" + high });
   ids.sort((a, b) => a - b);
   const batch = ids.slice(0, NOTICE_BATCH), messages = [];
@@ -190,7 +240,17 @@ async function changes(box, watch) {
       if (item) messages.push({ ...metadata(box, item), bodyError: { code: error.code, message: error.message } });
     }
   }
-  return { after: ids.length > batch.length ? batch.at(-1) : high, messages };
+  const more = ids.length > batch.length;
+  const result = { after: more ? batch.at(-1) : high, messages, more: more || high < last };
+  if (verify && !messages.length) {
+    // UIDNEXT alone cannot distinguish non-matches from mail expunged between
+    // polls. Verify every new UID is still present after the filtered search.
+    const all = await matchingUids(box, { uid: (watch.after + 1) + ":" + high });
+    if (ids.length || all.length !== high - watch.after || !all.sort((a, b) => a - b).every((uid, i) => uid === watch.after + i + 1))
+      result.gap = "新增邮件编号不连续，无法核对此次来信。";
+    else result.coverage = high === last ? "complete" : "more";
+  }
+  return result;
 }
 
-module.exports = { connection, withInbox, search, read, changes, filters, failure, hash, uidOf, endpoint, attachments };
+module.exports = { connection, withInbox, createListener, search, read, changes, filters, failure, hash, uidOf, endpoint, attachments };

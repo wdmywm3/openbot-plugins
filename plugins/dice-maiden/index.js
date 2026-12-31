@@ -702,18 +702,28 @@ async function sanityCheck(api, config, args) {
   }
   const character = await characterFor(api);
   const explicitSan = parts.find((part) => /^\d{1,3}$/.test(part));
-  const currentSan = explicitSan ? Number(explicitSan) : (characterStat(character, "SAN")?.value || 0);
+  const saved = characterStat(character, "SAN");
+  const currentSan = explicitSan ? Number(explicitSan) : (saved?.value || 0);
   if (!Number.isInteger(currentSan) || currentSan < 1 || currentSan > 99) throw new Error("请提供当前 SAN，或先用 .st SAN 60 设置");
   const result = percentileRoll();
-  const success = result.roll <= currentSan;
-  const lossExpression = lossParts.length === 1 ? (success ? "0" : lossParts[0]) : (success ? lossParts[0] : lossParts[1]);
+  const lossFor = san => result.roll <= san ? (lossParts.length === 1 ? "0" : lossParts[0]) : lossParts.at(-1);
+  const lossExpression = lossFor(currentSan);
   const lossRoll = parseExpression(lossExpression, config, defaultSides);
-  const nextSan = Math.max(0, currentSan - Math.max(0, lossRoll.total));
-  await saveCharacter(api, current => ({ ...current, SAN: nextSan }));
+  // Keep the same roll on a revision retry. Only apply it if the current
+  // character still calls for the same loss expression.
+  let before;
+  const updated = await saveCharacter(api, current => {
+    const live = characterStat(current, "SAN");
+    before = explicitSan ? currentSan : live?.value;
+    if ((explicitSan && live?.value !== saved?.value) || !Number.isInteger(before) || before < 1 || before > 99 || lossFor(before) !== lossExpression)
+      throw Error("角色卡的 SAN 已变化，本次检定未扣点，请核对后重试");
+    return { ...current, [live?.key || "SAN"]: Math.max(0, before - Math.max(0, lossRoll.total)) };
+  });
+  const success = result.roll <= before, nextSan = characterStat(updated, "SAN").value;
   return {
     roll: result.roll,
     diceCount: result.diceCount + lossRoll.diceCount,
-    text: `理智检定 ${currentSan}：${result.roll}，${success ? "成功" : "失败"}；损失 ${lossRoll.expression} = ${lossRoll.total}，SAN ${currentSan} -> ${nextSan}`,
+    text: `理智检定 ${before}：${result.roll}，${success ? "成功" : "失败"}。损失 ${lossRoll.expression} = ${lossRoll.total}，SAN ${before} -> ${nextSan}`,
   };
 }
 
@@ -729,12 +739,19 @@ async function growthCheck(api, args) {
   const roll = die(100);
   const success = roll > skill || roll >= 96;
   const gain = success ? die(10) : 0;
-  const next = Math.min(99, skill + gain);
-  if (success) await saveCharacter(api, current => ({ ...current, [saved?.key || normalizedStatName(name)]: next }));
+  let before = skill, next = skill;
+  if (success) await saveCharacter(api, current => {
+    const live = characterStat(current, name);
+    before = explicit || live?.value;
+    if ((explicit && live?.value !== saved?.value) || !Number.isInteger(before) || before < 1 || before > 99 || (roll <= before && roll < 96))
+      throw Error("角色卡的技能值已变化，本次检定未增加技能值，请核对后重试");
+    next = Math.min(99, before + gain);
+    return { ...current, [live?.key || normalizedStatName(name)]: next };
+  });
   return {
     roll,
     diceCount: success ? 2 : 1,
-    text: `${name}成长检定：${roll}，${success ? `成功，成长 1d10 = ${gain}，${skill} -> ${next}` : `失败，维持 ${skill}`}`,
+    text: `${name}成长检定：${roll}，${success ? `成功，成长 1d10 = ${gain}，${before} -> ${next}` : `失败，维持 ${skill}`}`,
   };
 }
 

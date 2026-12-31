@@ -167,6 +167,24 @@ function fixture() {
   await api.index_media(ctx); assert.equal(reads[0], 32, "subtitle indexing resumes from the committed page");
   const found = await api.watch_search({ ...ctx, input: { query: "旅行" } }); assert.equal(found.matches.length, 2);
   ctx.api.callTool = async () => { throw Error("source expired"); };
-  assert.equal((await api.watch_search({ ...ctx, input: { query: "旅行" } })).matches.length, 0);
+  const missing = await api.watch_search({ ...ctx, input: { query: "旅行" } });
+  assert.equal(missing.matches.length, 0); assert.equal(missing.failed, 2);
+  indexed[1].metadata.segment = 1;
+  let pages = 0;
+  ctx.api.callTool = async ({ arguments: input }) => {
+    pages++; assert.equal(input.limit, 2);
+    return { structuredContent: { segments: [{ text: "海边旅行" }, { text: "山间露营" }] } };
+  };
+  assert.equal((await api.watch_search({ ...ctx, input: { query: "旅行" } })).matches.length, 2);
+  assert.equal(pages, 1);
+  ctx.api.callTool = async () => { pages++; throw Error("timeout"); };
+  const failed = await api.watch_search({ ...ctx, input: { query: "旅行" } });
+  assert.equal(failed.failed, 2); assert.equal(pages, 2);
+  ctx.api.callTool = async ({ arguments: input }) => ({ structuredContent: { offset: input.offset,
+    segments: [{ text: input.offset === 0 ? "海边旅行" : "山间露营" }] } });
+  assert.equal((await api.watch_search({ ...ctx, input: { query: "旅行" } })).matches.length, 2);
+  const abort = new AbortController();
+  ctx.api.callTool = async () => { abort.abort(); throw Error("canceled"); };
+  await assert.rejects(api.watch_search({ ...ctx, signal: abort.signal, input: { query: "旅行" } }), { name: "AbortError" });
   console.log("Watch native: provider-neutral attachments, bounded chunks, signed URLs, approved local roots, subtitle checkpoints, semantic source validation and single entry passed");
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -143,7 +143,7 @@ function summary(message) {
     snippet: message.snippet || "", historyId: message.historyId, sizeEstimate: message.sizeEstimate, classificationLabelValues: message.classificationLabelValues };
 }
 function contentOf(message) {
-  const attachments = [], plain = [], html = [];
+  const attachments = [], plain = [], html = [], parts = [];
   let remaining = 32000, truncated = false;
   function part(node) {
     const body = node.body || {}, mimeType = node.mimeType || "", partId = node.partId ?? "";
@@ -156,20 +156,25 @@ function contentOf(message) {
       return !body.attachmentId && typeof body.data === "string" && body.data.length <= 8192 ? { ...file, base64UrlContent: body.data } : file;
     }
     if (Array.isArray(node.parts)) out.parts = node.parts.map(part);
-    if (typeof body.data === "string") {
-      const bytes = Buffer.from(body.data, "base64url");
-      const charset = /charset\s*=\s*["']?([a-z0-9._-]+)/i.exec(h(node.headers, "Content-Type"))?.[1] || "utf-8";
-      let text;
-      try { text = new TextDecoder(charset).decode(bytes); } catch { text = bytes.toString("utf8"); }
-      if (text.length > remaining) truncated = true;
-      out.content = text.slice(0, remaining);
-      remaining -= out.content.length;
-      if (mimeType === "text/plain") plain.push(out.content);
-      if (mimeType === "text/html") html.push(out.content);
-    }
+    if (typeof body.data === "string") parts.push({ node, out });
     return out;
   }
   const mime = part(message.payload || {});
+  // Allocate the shared body budget in reading order, preserving the MIME tree.
+  const priority = part => part.out.mimeType === "text/plain" ? 0 : part.out.mimeType === "text/html" ? 1 : 2;
+  for (const { node, out } of parts.sort((a, b) => priority(a) - priority(b))) {
+    if (!remaining) { out.content = ""; truncated ||= !!node.body.data; continue; }
+    const bytes = Buffer.from(node.body.data, "base64url");
+    const charset = /charset\s*=\s*["']?([a-z0-9._-]+)/i.exec(h(node.headers, "Content-Type"))?.[1] || "utf-8";
+    let text;
+    try { text = new TextDecoder(charset).decode(bytes); } catch { text = bytes.toString("utf8"); }
+    if (text.length > remaining) truncated = true;
+    out.content = text.trim() ? text.slice(0, remaining) : "";
+    remaining -= out.content.length;
+    if (!out.content.trim()) continue;
+    if (out.mimeType === "text/plain") plain.push(out.content);
+    if (out.mimeType === "text/html") html.push(out.content);
+  }
   return { ...summary(message), headers: message.payload?.headers || [], mime, files: attachments,
     text: (plain.length ? plain : html.map(x => convert(x, { wordwrap: false }))).join("\n"), truncated };
 }
@@ -225,26 +230,51 @@ async function file(ctx, api, input) {
   if (Number.isSafeInteger(body.size) && bytes.length !== body.size) throw failure("MAIL_FILE_INCOMPLETE", "附件读取到 " + bytes.length + " 字节，Gmail 回执为 " + body.size + " 字节。");
   return saveFile(ctx, node.filename, bytes, node.mimeType);
 }
-async function changes(api, watch) {
+async function changes(api, watch, verify = false) {
   const base = watch.after;
-  let list;
-  try { list = await api.call("history", { startHistoryId: base.historyId, historyTypes: "messageAdded", maxResults: 8 }); }
-  catch (e) { if (e.status === 404) return { reset: true }; throw e; }
-  const found = [];
-  let inspected = 0, after = base;
-  for (const record of list.history || []) {
-    const adds = record.messagesAdded || [];
-    for (let i = record.id === base.recordId ? base.index : 0; i < adds.length; i++) {
-      if (found.length >= 3 || inspected >= 12) return { after: { historyId: after.historyId, recordId: record.id, index: i }, messages: found };
-      inspected++;
-      let m;
-      try { m = summary(await api.call("messages/" + idPath(adds[i].message.id), { format: "full", fields: "id,threadId,labelIds,internalDate,snippet,payload(headers)" })); }
-      catch (e) { if (e.status === 404) continue; throw e; }
-      if (m.labelIds.includes("INBOX") && Object.entries(watch.criteria).every(([k, v]) => m[k].toLowerCase().includes(v.toLowerCase())))
-        found.push({ id: m.id, threadId: m.threadId, subject: m.subject.slice(0, 240), from: m.from.slice(0, 254), receivedAt: m.receivedAt, text: m.snippet.slice(0, 480) });
+  const found = [], tokens = new Set();
+  let inspected = 0, after = base, pageToken, gap;
+  const batch = (after, coverage) => ({ after, messages: found, ...(gap ? { gap } : { coverage }) });
+  const valid = id => typeof id === "string" && /^[1-9]\d{0,19}$/.test(id);
+  const invalid = () => failure("MAIL_HISTORY_INVALID", "Gmail 历史记录无法接续上次检查。");
+  if (verify && (!valid(base.historyId) || !valid(api.profile.historyId) || BigInt(api.profile.historyId) < BigInt(base.historyId))) throw invalid();
+  for (;;) {
+    let list;
+    try { list = await api.call("history", { startHistoryId: base.historyId, historyTypes: "messageAdded", maxResults: 8, pageToken }); }
+    catch (e) { if (e.status === 404) return { reset: true }; throw e; }
+    const records = list.history ?? [];
+    if (verify && (!valid(list.historyId) || BigInt(list.historyId) < BigInt(api.profile.historyId) || !Array.isArray(records)
+      || BigInt(list.historyId) < BigInt(after.historyId)
+      || !records.length && (pageToken || BigInt(list.historyId) > BigInt(after.historyId))
+      || list.nextPageToken && (!records.length || typeof list.nextPageToken !== "string" || tokens.has(list.nextPageToken))
+      || !pageToken && base.recordId && records[0]?.id !== base.recordId)) throw invalid();
+    for (const record of records) {
+      const adds = record.messagesAdded || [];
+      const start = record.id === base.recordId ? base.index : 0;
+      if (verify && (!valid(record.id) || BigInt(record.id) <= BigInt(after.historyId) || BigInt(record.id) > BigInt(list.historyId)
+        || !Array.isArray(adds) || !Number.isSafeInteger(start) || start < 0 || start >= adds.length)) throw invalid();
+      for (let i = start; i < adds.length; i++) {
+        if (found.length >= 3 || inspected >= 12) return batch({ historyId: after.historyId, recordId: record.id, index: i }, "more");
+        inspected++;
+        const id = adds[i].message.id;
+        let m;
+        try { m = summary(await api.call("messages/" + idPath(id), { format: "full", fields: "id,threadId,labelIds,internalDate,snippet,payload(headers)" })); }
+        catch (e) {
+          if (e.status !== 404) throw e;
+          gap = "部分新邮件已无法读取，无法核对此次来信。";
+          continue;
+        }
+        if (verify && (m.id !== id || !m.labelIds.includes("INBOX") || Object.keys(watch.criteria).some(key => !m[key])))
+          gap = "部分新邮件缺少收件箱记录或筛选信息。";
+        if (m.labelIds.includes("INBOX") && Object.entries(watch.criteria).every(([k, v]) => m[k].toLowerCase().includes(v.toLowerCase())))
+          found.push({ id: m.id, threadId: m.threadId, subject: m.subject.slice(0, 240), from: m.from.slice(0, 254), receivedAt: m.receivedAt, text: m.snippet.slice(0, 480) });
+      }
+      after = { historyId: record.id };
     }
-    after = { historyId: record.id };
+    if (!list.nextPageToken) return batch({ historyId: list.historyId || after.historyId }, "complete");
+    if (!verify || inspected >= 12 || found.length >= 3) return batch(after, "more");
+    pageToken = list.nextPageToken;
+    tokens.add(pageToken);
   }
-  return { after: list.nextPageToken ? after : { historyId: list.historyId || after.historyId }, messages: found };
 }
 module.exports = { connect, idPath, mapItems, summary, contentOf, message, messages, search, threads, file, changes, bounded };

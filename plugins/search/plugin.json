@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "search",
-  "version": "0.3.8",
+  "version": "0.4.0",
   "description": "搜索并核对网页资料、按描述找参考图，或用聊天图片查出处。",
   "extensions": {
     "com.openbot": {
@@ -16,6 +16,8 @@
       "permissions": [
         "network",
         "secret",
+        "state",
+        "state:global",
         "history",
         "settings:import",
         "model:request",
@@ -28,7 +30,8 @@
       "legacySettings": "websearch",
       "config": {
         "webProvider": "anysearch",
-        "imageProvider": "off"
+        "imageProvider": "off",
+        "autoTrace": true
       },
       "configSchema": {
         "type": "object",
@@ -58,18 +61,34 @@
           "imageProvider": {
             "type": "string",
             "title": "以图搜图",
+            "description": "自动选择可能将原图依次发给多家服务。各实例共享本机免费额度计数，其他应用的用量不计入。",
             "enum": [
               "off",
-              "google"
+              "auto",
+              "baidu",
+              "google",
+              "saucenao",
+              "trace"
             ],
             "default": "off",
             "ui": {
               "enumLabels": [
                 "未启用",
-                "Google Cloud Vision"
+                "自动选择",
+                "百度千帆",
+                "Google Cloud Vision",
+                "SauceNAO",
+                "trace.moe"
               ]
             },
             "scope": "global"
+          },
+          "autoTrace": {
+            "type": "boolean",
+            "title": "用 trace.moe 查动画截图",
+            "default": true,
+            "scope": "global",
+            "ui": { "when": { "field": "imageProvider", "equals": "auto" } }
           },
           "customWeb": {
             "type": "boolean",
@@ -232,7 +251,7 @@
         {
           "name": "search_by_image",
           "export": "search_by_image",
-          "description": "用当前聊天的图片查出处、角色、作品或物品。messageId 取自真实消息，index 从 0 开始。根据完整匹配、相似图和来源页回答，仅有相似图时说明出处待确认。",
+          "description": "用当前聊天的图片查出处、角色、作品或物品。messageId 取自真实消息，index 从 0 开始。",
           "scope": "all",
           "permission": "member",
           "cancellation": "cooperative",
@@ -242,6 +261,11 @@
               "messageId": {
                 "type": "string",
                 "maxLength": 300
+              },
+              "imageKind": {
+                "type": "string",
+                "enum": ["general", "illustration", "anime"],
+                "description": "按画面和用户意图选类型。动画截图查番剧或集数用 anime，插画查作品或画师用 illustration，其他或不确定用 general。"
               },
               "index": {
                 "type": "integer",
@@ -261,7 +285,7 @@
           },
           "when": {
             "field": "imageProvider",
-            "equals": "google"
+            "oneOf": ["auto", "baidu", "google", "saucenao", "trace"]
           },
           "effect": "read",
           "mutating": false
@@ -453,17 +477,27 @@
             "id": "image",
             "title": "以图搜图",
             "fields": [
-              "imageProvider"
+              "imageProvider",
+              "autoTrace"
             ],
             "widgets": [
               {
                 "type": "secret",
+                "key": "baiduKey",
+                "title": "百度千帆 API Key",
+                "when": { "field": "imageProvider", "oneOf": ["auto", "baidu"] }
+              },
+              {
+                "type": "secret",
                 "key": "googleKey",
                 "title": "Cloud Vision API Key",
-                "when": {
-                  "field": "imageProvider",
-                  "equals": "google"
-                }
+                "when": { "field": "imageProvider", "oneOf": ["auto", "google"] }
+              },
+              {
+                "type": "secret",
+                "key": "saucenaoKey",
+                "title": "SauceNAO API Key",
+                "when": { "field": "imageProvider", "oneOf": ["auto", "saucenao"] }
               }
             ]
           }
@@ -498,15 +532,17 @@
           "feishu"
         ],
         "requirements": [
-          "需要 OpenBot 0.1.120 或更高版本。",
-          "Google 图片搜索需在已结算的项目启用 Cloud Vision API，并配置允许调用该 API 的 Key。"
+          "需要支持附件表单上传和多值条件的 OpenBot。",
+          "trace.moe 免密钥。其他搜图服务需填写对应的 API Key，Google Cloud Vision 还需启用结算。"
         ],
         "usage": "启用插件后直接提问，或发送、引用图片询问出处。",
-        "changelog": "请先升级至 OpenBot 0.2.23 或更高版本。适配统一的任务进度查询和聊天回复工具，更新搜索结果取回与配图发送说明。"
+        "changelog": "新增百度千帆、SauceNAO 和 trace.moe，支持按图片用途自动选源和本机免费额度保护。"
       },
       "requiredFeatures": [
         "pluginSettingsGroups",
-        "pluginSettingScopes"
+        "pluginSettingScopes",
+        "inlineMultipart",
+        "pluginConditionOneOf"
       ]
     }
   }

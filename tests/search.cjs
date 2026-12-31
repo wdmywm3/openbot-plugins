@@ -51,6 +51,12 @@ const plain = value => JSON.parse(JSON.stringify(value));
   }
   ctx.api.request = anySearchRequest;
   ctx.api.getCapabilities = async () => ({ limits: { attachmentInlineBytes: 16 * 1024 * 1024 } });
+  const state = new Map();
+  ctx.api.updateState = async (key, update, scope) => {
+    assert.equal(scope, "global");
+    state.set(key, update(state.get(key)));
+    return state.get(key);
+  };
   const data = Buffer.alloc(6 * 1024 * 1024 + 1).toString("base64");
   ctx.input = { messageId: "message", index: 1 };
   ctx.api.readMessageAttachment = async input => { assert.equal(input.index, 1); return { messageId: "message", index: 1, type: "image", mimeType: "image/png", data }; };

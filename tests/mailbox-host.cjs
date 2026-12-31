@@ -73,17 +73,39 @@ async function until(fn, predicate, label) {
     } });
     const paths = lib("context/context-paths.cjs").createContextPaths({ root });
     storage = lib("context/channel-storage-repository.cjs").createChannelStorageRepository({ fs, paths });
+    storage.sourceRepository.seed();
     sessions = lib("context/session-sqlite-repository.cjs").createSessionSqliteRepository({ fs, path, paths });
     sessions.saveSessionMeta(store.data.sessions[0]);
     const registry = lib("features/channels/channel-plugin-registry-service.cjs").createChannelPluginRegistryService({
       store, ensureStoreArray: array, scheduleSave() {} });
-    let seq = 0, lostAck = false;
+    let seq = 0, lostAck = false, requestId;
     const makeId = prefix => prefix + "-" + ++seq, accepted = [];
     const google = googleFixture();
-    const secrets = new Map([["secret:imapServer", mail.endpoint], ["secret:imapPassword", "test-pass"]]);
+    const secrets = new Map();
+    const credentialCommands = lib("features/channels/channel-runtime-commands.cjs").createChannelRuntimeCommands({
+      store, unpackArgs: args => args, resolveChannel: id => id === channel.id && channel,
+      getPluginState: (_channel, id, scope, ownerId, key) => {
+        assert.deepEqual([id, scope, ownerId], [plugin.id, "channel", channel.id]);
+        return secrets.has(key) ? { value: secrets.get(key) } : null;
+      },
+      setPluginState: (_channel, id, scope, ownerId, key, envelope) => {
+        assert.deepEqual([id, scope, ownerId], [plugin.id, "channel", channel.id]);
+        secrets.set(key, envelope.value);
+      },
+      secretStore: { encryptSecret: value => ({ value }), isSecretEnvelope: value => !!value?.value },
+    });
+    const target = { sessionId: "mail-session", pluginId: plugin.id };
+    const form = credentialCommands.getChatPluginCredentials(target);
+    assert.deepEqual(form.fields.map(item => item.key), ["imapServer", "imapPassword", "smtpServer", "smtpPassword"]);
+    for (const [key, value] of [["imapServer", mail.endpoint], ["imapPassword", "test-pass"]])
+      assert.deepEqual(credentialCommands.setChannelPluginSecret({ ...target, revision: form.revision, key, value }), { configured: true });
+    const saved = credentialCommands.getChatPluginCredentials(target);
+    assert.deepEqual(saved.fields.map(item => item.configured), [true, true, false, false]);
+    assert(!JSON.stringify(saved).includes("test-pass"));
     events = lib("features/channels/channel-conversation-events.cjs").createChannelConversationEvents({
       getRepository: () => storage.conversationEventRepository, background: storage.runConversationEventStorage, sessionRepository: sessions,
       resolveChannel: () => channel, botPluginsFor: () => [plugin], getCommands: () => ({ sendMessage: () => ({ accepted: true }) }),
+      validateReview: event => event.chatId === chatId && channel.config.proactive?.followup === "notify",
       permitted: () => true, canSendTo: (_, id) => id === chatId, makeId, acquireChannelTurn: () => ({ ok: true }),
       releaseChannelTurn() {}, isChannelTurnLeaseActive: () => true, activeChannelAgentSession: () => "mail-session", save() {} });
     const createRuntime = () => createChannelPluginRuntimeService({ fs, path, store, ensureStoreArray: array, resolveChannel: () => channel,
@@ -97,6 +119,7 @@ async function until(fn, predicate, label) {
       secretStore: { isSecretEnvelope: e => !!e?.value, decryptSecret: e => e.value },
       getTaskRepository: () => storage.backgroundAgentRepository, pluginData: storage.pluginDataStore.background,
       conversationEpoch: (cid, id) => storage.conversationEventRepository.epoch(cid, id),
+      createReviewOrigin: (scope, options) => storage.runConversationEventStorage("reviewOrigin", [scope], options),
       getConversationEvent: events.get, cancelConversationEvent: events.withdraw, async publishConversationEvent(event, options) {
         const receipt = await events.publishPlugin(event, options);
         accepted.push({ event, receipt });
@@ -108,6 +131,10 @@ async function until(fn, predicate, label) {
     async function invoke(tool, input, expected = "completed", sender = owner) {
       const row = { id: makeId("in"), chatId: "onebot:private:" + sender, messageType: "private", sender: { id: sender },
         direction: "in", content: "测试邮箱", createdAt: Date.now() };
+      if (tool === "watch_mail" && input.action === "start") {
+        storage.appendEvent(channel, row);
+        requestId = row.id;
+      }
       const context = { row, purpose: "chat", requestId: makeId("turn"), channelPrincipal: principal(channel, row) };
       const started = await runtime.runNativePluginTool("plugin__mailbox__" + tool, { action: "start", input, requestKey: makeId("tool") }, context);
       const result = started.status === "running" ? await until(() => runtime.runPluginTool({
@@ -118,6 +145,16 @@ async function until(fn, predicate, label) {
     const record = async () => (await storage.pluginDataStore.background.database({ channelId: channel.id, pluginId: plugin.id, chatId },
       { scope: "channel", name: "mailbox", collection: "watches", action: "query", limit: 4 })).records[0]?.value;
     const poll = () => runtime.runPluginPoll(channel, plugin, true);
+    async function assertLinked(item, originId) {
+      const scope = { channelId: channel.id, chatId, account: item.event.accountBinding,
+        epoch: storage.conversationEventRepository.epoch(channel.id, chatId) };
+      assert.match(item.event.input.reviewOrigin, /^[a-f0-9]{64}$/);
+      const signals = await storage.runConversationEventStorage("reviewSignals", [scope]);
+      const linked = signals.find(event => event.id === item.receipt.id);
+      assert.equal(linked.originId, originId);
+      assert.equal(linked.originSeq, storage.sourceRepository.sequence(scope, originId));
+      assert(!JSON.stringify(linked).includes(item.event.input.reviewOrigin));
+    }
     const { messages } = mail.state;
     messages.push({ uid: 7, subject: "old", text: "旧信" });
     assert.deepEqual(await invoke("watch_mail", { action: "status" }), { active: false });
@@ -138,6 +175,7 @@ async function until(fn, predicate, label) {
     assert.match(await invoke("read_mail", { id: first.messages[0].id.replace(/\.7$/, ".6") }, "failed"), /已不在收件箱/);
     assert.equal((await invoke("read_mail", { id: first.messages[0].id })).text, "旧信");
     await invoke("watch_mail", { action: "start", subject: "school" });
+    assert.equal((await invoke("watch_mail", { action: "status" })).mode, "poll");
     assert.equal((await record()).after, 7);
     mail.state.online = false;
     await poll();
@@ -157,6 +195,7 @@ async function until(fn, predicate, label) {
     assert.equal(accepted[0].receipt.id, accepted[1].receipt.id);
     assert.equal(accepted[1].receipt.duplicate, true);
     assert.equal(accepted[0].event.chatId, chatId);
+    assert.equal(accepted[0].event.input.delivery, "flush");
     const evidence = JSON.parse(accepted[0].event.input.text).messages;
     assert.deepEqual(evidence.map(m => m.subject), ["school deadline"]);
     assert.equal(evidence[0].text, "补材料截止周五 17:00");
@@ -178,15 +217,176 @@ async function until(fn, predicate, label) {
     await invoke("watch_mail", { action: "stop" });
     await poll();
     assert.equal(accepted.length, 2);
-    await invoke("watch_mail", { action: "start", all: true });
+    const reviewWatch = { action: "start", subject: "school", delivery: "review" };
+    const scheduled = (extra = {}, ms = 1400) => ({ ...reviewWatch, ...extra,
+      checkAt: new Date(Date.now() + ms + 8 * 3600000).toISOString().replace("Z", "+08:00") });
+    const due = input => delay(Math.max(0, Date.parse(input.checkAt) - Date.now() + 25));
+    assert.match(await invoke("watch_mail", reviewWatch, "failed"), /主动跟进|未提供来信复盘/);
+    let beforeReset;
+    if (fs.existsSync(path.join(host, "electron/lib/features/channels/channel-proactive-policy.cjs"))) {
+      channel.config.proactive = { followup: "notify" };
+      assert.equal((await invoke("watch_mail", reviewWatch)).delivery, "review");
+      const originId = requestId;
+      assert.equal((await invoke("watch_mail", { action: "start", subject: "school" })).delivery, "review");
+      messages.push({ uid: 28, subject: "school news", text: "核对材料清单" });
+      lostAck = true;
+      const before = Date.now();
+      await poll();
+      await until(record, v => !!v?.pending && accepted.length === 3, "pending mail review");
+      const proposal = accepted.at(-1);
+      await assertLinked(proposal, originId);
+      assert.equal(proposal.event.input.delivery, "review");
+      assert.equal(proposal.event.input.ownerPrivate, true);
+      assert.equal(proposal.event.input.kind, "notice");
+      assert.equal(proposal.event.input.expectedAccount, proposal.event.accountBinding);
+      assert(proposal.event.input.expiresAt > before);
+      assert.equal((await record()).after, 27);
+      channel.config.proactive.followup = "off";
+      assert.equal((await invoke("watch_mail", { action: "status" })).paused, true);
+      assert.match(await invoke("watch_mail", { action: "start", subject: "school" }, "failed"), /主动跟进/);
+      channel.config.proactive.followup = "notify";
+      await poll();
+      await until(record, v => v?.after === 28 && !v.pending, "review accepted after retry");
+      assert.deepEqual(accepted.at(-1).event.input, proposal.event.input, "retry uses the same text, ID and deadline");
+      assert.equal(accepted.at(-1).receipt.duplicate, true);
+      assert.equal(storage.conversationEventRepository.get(proposal.receipt.id).state, "pending");
+      messages.push({ uid: 29, subject: "school notice", text: "材料已收齐" });
+      await poll();
+      await until(record, v => v?.after === 29, "second review pending");
+      const latest = accepted.at(-1);
+      await invoke("watch_mail", { action: "stop" });
+      for (const item of [proposal, latest]) assert.equal(storage.conversationEventRepository.get(item.receipt.id).state, "canceled");
+      assert.match(await invoke("watch_mail", scheduled({ delivery: "flush" }), "failed"), /副 Bot/);
+      assert.match(await invoke("watch_mail", scheduled({ all: true, subject: "" }), "failed"), /发件人或主题/);
+      for (const checkAt of ["2027-05-06T17:00", "2028-02-30T13:00:00Z", "2028-01-01T12:00:00+15:00"])
+        assert.match(await invoke("watch_mail", { ...reviewWatch, checkAt }, "failed"), /时区/);
+      assert.match(await invoke("watch_mail", { ...reviewWatch, checkAt: "2000-01-01T00:00Z" }, "failed"), /未来/);
+
+      await invoke("watch_mail", reviewWatch);
+      messages.push({ uid: 30, subject: "school before agreement", text: "此前消息" });
+      const appointment = scheduled();
+      const planned = await invoke("watch_mail", appointment);
+      const appointmentId = requestId;
+      assert.equal(planned.reviewOrigin, undefined);
+      assert.equal(planned.checkAt, appointment.checkAt);
+      assert.equal((await record()).after, 30, "a new deadline has its own initial position");
+      const beforeCheck = accepted.length;
+      await poll();
+      await until(record, v => v?.lastCheckedAt, "early poll");
+      assert.equal(accepted.length, beforeCheck);
+      messages.push({ uid: 31, subject: "other", text: "unrelated" });
+      await due(appointment);
+      lostAck = true;
+      await poll();
+      await until(record, v => v?.check?.state === "pending" && accepted.length > beforeCheck, "deadline receipt lost");
+      const absent = accepted.at(-1);
+      await assertLinked(absent, appointmentId);
+      assert.equal(absent.event.input.delivery, "review");
+      assert.equal(absent.event.input.expiresAt, Date.parse(appointment.checkAt) + 86400000);
+      assert.match(absent.event.input.text, /未查到/);
+      assert(absent.event.input.text.includes(appointment.checkAt));
+      await runtime.stopAllPluginPolls();
+      runtime = createRuntime();
+      await poll();
+      await until(record, v => v?.check?.state === "submitted", "deadline retry after restart");
+      assert.deepEqual(accepted.at(-1).event.input, absent.event.input);
+      assert.equal(accepted.at(-1).receipt.duplicate, true);
+      messages.push({ uid: 32, subject: "school arrived", text: "已收到" });
+      await poll();
+      await until(record, v => v?.after === 32, "matched after deadline");
+      assert.equal((await record()).check.state, "matched");
+      assert.equal(storage.conversationEventRepository.get(absent.receipt.id).state, "canceled");
+      assert.equal(JSON.parse(accepted.at(-1).event.input.text).messages[0].subject, "school arrived");
+
+      const gap = scheduled();
+      await invoke("watch_mail", gap);
+      messages.push({ uid: 34, subject: "other", text: "uid 33 missing" });
+      const beforeGap = accepted.length;
+      await due(gap);
+      await poll();
+      await until(record, v => v?.check?.state === "unknown", "missing UID prevents absence");
+      assert.equal(accepted.length, beforeGap);
+      assert.match((await invoke("watch_mail", { action: "status" })).checkReason, /编号不连续/);
+
+      const offline = scheduled();
+      await invoke("watch_mail", offline);
+      await due(offline);
+      mail.state.online = false;
+      await poll();
+      await until(record, v => !!v?.lastError, "deadline reached while offline");
+      assert.equal(accepted.length, beforeGap);
+      mail.state.online = true;
+      await poll();
+      await until(record, v => v?.check?.state === "submitted", "complete catch-up after temporary outage");
+      const recovered = accepted.at(-1);
+      assert.equal(accepted.length, beforeGap + 1);
+      const checked = (await record()).lastCheckedAt;
+      await runtime.stopAllPluginPolls();
+      runtime = createRuntime();
+      await poll();
+      await until(record, v => !!v?.lastCheckedAt && v.lastCheckedAt !== checked, "check again after restart");
+      assert.equal(accepted.length, beforeGap + 1, "no second deadline submission");
+      channel.config.proactive.followup = "off";
+      await poll();
+      await until(record, v => v?.check?.state === "unknown", "disabled follow-up revokes proposal");
+      assert.equal(storage.conversationEventRepository.get(recovered.receipt.id).state, "canceled");
+      channel.config.proactive.followup = "notify";
+
+      const early = scheduled();
+      await invoke("watch_mail", early);
+      messages.push({ uid: 35, subject: "school results", text: "已收到" });
+      await poll();
+      await until(record, v => v?.after === 35 && v?.check?.state === "matched", "matched before deadline");
+      const sent = accepted.length;
+      const lastChecked = (await record()).lastCheckedAt;
+      await due(early);
+      await poll();
+      await until(record, v => v?.lastCheckedAt !== lastChecked, "poll after matched deadline");
+      assert.equal(accepted.length, sent, "prior receipt rules out an absence");
+      await invoke("watch_mail", { action: "start", all: true, delivery: "review" });
+      messages.push({ uid: 36, subject: "meeting", text: "核对时间" });
+      await poll();
+      await until(record, v => v?.after === 36, "review before UIDVALIDITY reset");
+      beforeReset = accepted.at(-1).receipt.id;
+    } else await invoke("watch_mail", { action: "start", all: true });
     mail.state.validity++;
     await poll();
     await until(record, v => v?.reason === "mailbox" && !v.active, "UIDVALIDITY reset");
+    if (beforeReset) assert.equal(storage.conversationEventRepository.get(beforeReset).state, "canceled");
     assert.match(await invoke("read_mail", { id: first.messages[0].id }, "failed"), /已不属于当前收件箱/);
     const connections = mail.state.connections;
     await assert.rejects(() => invoke("search_mail", {}, "completed", "888888"));
     assert.equal(mail.state.connections, connections);
     assert(!mail.state.commands.some(c => /BODY\[(?:TEXT|HEADER)\]/i.test(c)));
+    const initialUid = messages.at(-1).uid, beforeIdle = accepted.length;
+    mail.state.idle = true;
+    const idlers = () => mail.state.idlers.size;
+    await invoke("watch_mail", { action: "start", subject: "school" });
+    await until(idlers, n => n === 1, "subscribed to IDLE");
+    assert.equal((await invoke("watch_mail", { action: "status" })).mode, "idle");
+    messages.push({ uid: initialUid + 1, subject: "newsletter", text: "ignore" });
+    mail.state.notify();
+    await until(record, v => v?.after === initialUid + 1, "filtered change without manual polling");
+    assert.equal(accepted.length - beforeIdle, 0);
+    messages.push({ uid: initialUid + 2, subject: "school offer", text: "请确认" });
+    mail.state.notify(); mail.state.notify();
+    await until(record, v => v?.after === initialUid + 2 && !v.pending, "live delivery");
+    assert.equal(accepted.length - beforeIdle, 1);
+    assert.equal(JSON.parse(accepted.at(-1).event.input.text).messages[0].text, "请确认");
+    for (const socket of mail.state.idlers) socket.destroy();
+    await until(idlers, n => n === 0, "disconnected");
+    messages.push({ uid: initialUid + 3, subject: "school retry", text: "补查" });
+    await until(record, v => v?.after === initialUid + 3 && !v.pending, "offline catch-up");
+    await until(idlers, n => n === 1, "resumed IDLE");
+    assert.equal(accepted.length - beforeIdle, 2);
+    for (let uid = 31; uid <= 34; uid++) messages.push({ uid: initialUid + uid - 27, subject: "school " + uid, text: "batch" });
+    mail.state.notify();
+    await until(record, v => v?.after === initialUid + 7 && !v.pending, "one notification drained two batches");
+    assert.equal(accepted.length - beforeIdle, 4);
+    assert.deepEqual(accepted.slice(-2).flatMap(item => JSON.parse(item.event.input.text).messages.map(m => m.subject)),
+      ["school 31", "school 32", "school 33", "school 34"]);
+    await invoke("watch_mail", { action: "stop" });
+    await until(idlers, n => n === 0, "unsubscribed");
     secrets.set("secret:smtpServer", mail.smtp);
     const fresh = (await invoke("search_mail", {})).messages[0];
     await invoke("organize_mail", { action: "star", ids: [fresh.id] });
@@ -223,6 +423,21 @@ async function until(fn, predicate, label) {
     assert(google.calls.some(c => c.q.q === "has:attachment newer_than:30d"));
     const mails = await invoke("read_mail", { ids: ["a2","a1"] });
     assert.deepEqual(mails.messages.map(m => m.text), ["第二封","第一封"]);
+    const part = (mimeType, value) => ({ mimeType, body: { data: Buffer.from(value).toString("base64url") } });
+    const plain = part("text/plain", "完整正文"), html = part("text/html", "a".repeat(34000));
+    const original = google.messages.get("a1").payload;
+    const readParts = async parts => {
+      google.messages.get("a1").payload = { ...original, mimeType: "multipart/alternative", parts };
+      return (await invoke("read_mail", { ids: ["a1"] })).messages[0];
+    };
+    for (const parts of [[html, plain], [plain, html]]) {
+      const message = await readParts(parts);
+      assert.equal(message.text, "完整正文"); assert.equal(message.truncated, true);
+      assert.equal(message.mime.parts[0].mimeType, parts[0].mimeType);
+      assert.equal(message.mime.parts.reduce((sum, part) => sum + part.content.length, 0), 32000);
+    }
+    assert.equal((await readParts([part("text/plain", "  "), part("text/html", "<p>HTML 正文</p>")])).text, "HTML 正文");
+    google.messages.get("a1").payload = original;
     const thread = await invoke("read_mail_threads", { messageIds: ["a1","a2"], maxMessages: 1 });
     assert.equal(thread.threads.length, 1);
     assert.equal(thread.threads[0].messages[0].id, "a2");
@@ -300,9 +515,40 @@ async function until(fn, predicate, label) {
     await poll();
     await until(record, v => v?.after?.historyId === "23", "Gmail history advanced");
     assert.equal(JSON.parse(accepted.at(-1).event.input.text).messages[0].text, "截止改为周一");
+    if (channel.config.proactive) {
+      const upcoming = scheduled({ subject: "Offer" });
+      await invoke("watch_mail", upcoming);
+      google.historyPageSize = 1;
+      google.add("a4", "c4", "news", "one");
+      google.add("a5", "c5", "news", "two");
+      await due(upcoming);
+      await poll();
+      await until(record, v => v?.check?.state === "submitted", "Gmail deadline after last page");
+      assert(google.calls.some(call => call.resource === "history" && call.q.pageToken === "1"));
+      const previous = accepted.at(-1);
+      assert.match(previous.event.input.text, /未查到/);
+      const missing = scheduled({ subject: "Offer" });
+      await invoke("watch_mail", missing);
+      assert.equal(storage.conversationEventRepository.get(previous.receipt.id).state, "canceled");
+      google.add("a6", "c6", "Offer", "deleted");
+      google.messages.delete("a6");
+      const count = accepted.length;
+      await due(missing);
+      await poll();
+      await until(record, v => v?.check?.state === "unknown", "Gmail message no longer readable");
+      assert.equal(accepted.length, count);
+      const invalid = scheduled({ subject: "news" });
+      await invoke("watch_mail", invalid);
+      google.historyOverride = { historyId: "5", history: [] };
+      await due(invalid);
+      await poll();
+      await until(record, v => v?.check?.state === "unknown" && v.lastError?.code === "MAIL_HISTORY_INVALID", "reversed Gmail cursor");
+      assert.equal(accepted.length, count);
+      google.historyOverride = null;
+    }
     google.expired = true;
     await poll(); await until(record, v => !v?.active && v?.reason === "history", "expired Gmail history");
-    console.log("Mailbox passed IMAP/SMTP and Gmail API host integration, including sparse draft edits, sends, reply-all, original-message forwards, attachments, labels, archives, Trash, threads, unknown submission outcomes and incremental notifications.");
+    console.log("Mailbox passed owner credential setup, IMAP IDLE, reconnect, batch delivery, stop, polling fallback, SMTP and Gmail API host integration.");
   } finally {
     diagnostics.setRuntimeDiagnostics(null);
     pacer.run = pace;

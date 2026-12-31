@@ -41,25 +41,77 @@ async function finishEvent(ctx, record, status, data) {
   return journal(ctx, { action: "put", key: record.key, expectedRevision: record.revision,
     value: { ...record.value, status, data: { ...record.value.data, ...data } } });
 }
-const put = async (ctx, id, value, revision) => (await db(ctx, "items", id, "put", { value, expectedRevision: revision })).record;
-async function appendItem(ctx, id, value, revision) {
-  const counter = (await db(ctx, "counters", "itemOrder")).record;
-  const order = (counter?.value || 0) + 1;
-  const result = await ctx.api.database({ name: "library", scope: "channel", action: "batch", operations: [
-    { action: "put", collection: "counters", key: "itemOrder", value: order, expectedRevision: counter?.revision || 0 },
-    { action: "put", collection: "items", key: id, value: { ...value, order }, expectedRevision: revision },
-  ] });
-  return result.results[1].record;
+const SUMMARY = "librarySummary";
+function tally(counts, value, delta) {
+  if (!value || value.deleted) return;
+  counts.total += delta;
+  if (value.indexStatus === "ready") counts.ready += delta;
+  if (value.analysisStatus === "ready") counts.searchable += delta;
+  if (value.error) counts.failed += delta;
+  if (value.indexBackend !== INDEX_BACKEND || ["fallback", "pending"].includes(value.indexStatus)) counts.recover += delta;
+  if (value.deleted !== false) counts.legacy += delta;
 }
-async function all(ctx, includeDeleted = false) {
-  const rows = []; let cursor;
+const emptyCounts = () => ({ total: 0, ready: 0, searchable: 0, failed: 0, legacy: 0, recover: 0 });
+async function* itemPages(ctx, where) {
+  let cursor;
   do {
     ctx.signal?.throwIfAborted();
-    const page = await ctx.api.database({ name: "library", scope: "channel", collection: "items", action: "query", limit: 100, ...(cursor ? { cursor } : {}) });
-    rows.push(...page.records); cursor = page.nextCursor;
-    if (rows.length > 20000) throw Error("图库超过当前容量，请先整理");
+    const page = await ctx.api.database({ name: "library", scope: "channel", collection: "items", action: "query", limit: 50,
+      ...(where ? { where } : {}), ...(cursor ? { cursor } : {}) });
+    yield page.records;
+    cursor = page.nextCursor;
   } while (cursor);
-  return includeDeleted ? rows : rows.filter(row => !row.value.deleted);
+}
+async function summarize(ctx) {
+  const counts = emptyCounts();
+  for await (const rows of itemPages(ctx)) for (const row of rows) tally(counts, row.value, 1);
+  return counts;
+}
+async function ensureSummary(ctx) {
+  const saved = (await db(ctx, "counters", SUMMARY)).record;
+  if (saved) return saved;
+  // Upgrade existing libraries once. All new item writes require this record.
+  const value = await summarize(ctx);
+  try { return (await db(ctx, "counters", SUMMARY, "put", { value, expectedRevision: 0 })).record; }
+  catch (error) {
+    if (!conflict(error)) throw error;
+    const winner = (await db(ctx, "counters", SUMMARY)).record;
+    if (!winner) throw error;
+    return winner;
+  }
+}
+async function put(ctx, id, value, previous) {
+  const insert = !previous || previous.value.deleted;
+  for (let attempt = 0; ; attempt++) {
+    const summary = await ensureSummary(ctx);
+    const counts = { ...summary.value };
+    tally(counts, previous?.value, -1);
+    tally(counts, value, 1);
+    if (insert && counts.total > 20000) throw Error("图库已达到 20000 张表情上限，请先整理");
+    const operations = [{ action: "put", collection: "counters", key: SUMMARY, value: counts, expectedRevision: summary.revision }];
+    if (insert) {
+      const counter = (await db(ctx, "counters", "itemOrder")).record;
+      const order = (counter?.value || 0) + 1;
+      operations.push({ action: "put", collection: "counters", key: "itemOrder", value: order, expectedRevision: counter?.revision || 0 });
+      value = { ...value, order };
+    }
+    operations.push({ action: "put", collection: "items", key: id, value, expectedRevision: previous?.revision || 0 });
+    try {
+      const result = await ctx.api.database({ name: "library", scope: "channel", action: "batch", operations });
+      return result.results.at(-1).record;
+    } catch (error) {
+      if (attempt >= 15 || !conflict(error) || (await get(ctx, id))?.revision !== previous?.revision) throw error;
+    }
+  }
+}
+async function all(ctx) {
+  const rows = [];
+  const summary = (await db(ctx, "counters", SUMMARY)).record;
+  for await (const page of itemPages(ctx, summary?.value.legacy === 0 ? { deleted: false } : undefined)) {
+    rows.push(...page.filter(row => !row.value.deleted));
+    if (rows.length > 20000) throw Error("图库超过当前容量，请先整理");
+  }
+  return rows;
 }
 async function settings(ctx, chatId = ctx.message?.chatId || "") {
   return { ...DEFAULTS, frequency: ctx.config?.frequency ?? DEFAULTS.frequency, cooldownSeconds: ctx.config?.cooldownSeconds ?? DEFAULTS.cooldownSeconds,
@@ -178,7 +230,7 @@ function textScores(rows, query) {
   });
 }
 const enqueue = (ctx, ids, requestKey, options = {}) => ctx.api.jobs({ action: "start", actionId: "process", input: { ids: [...new Set(ids)], ...options }, requestKey });
-const conflict = error => /revision|版本|冲突|changed/i.test(error.message);
+const conflict = error => /revision|版本|冲突|changed|记录已改变/i.test(error.message);
 async function ingest(ctx, ref, source = {}, annotation = null, schedule = true) {
   const info = await ctx.api.assets({ action: "info", ref }), id = info.sha256 + (source.legacyId ? ":" + text(source.legacyId, 170) : "");
   if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(info.mimeType)) throw Error("请选择 PNG、JPEG、WebP 或 GIF 图片");
@@ -201,7 +253,7 @@ async function ingest(ctx, ref, source = {}, annotation = null, schedule = true)
       analysisStatus: annotation.analysisStatus === "ready" ? "ready" : "pending", descriptionVersion: 1, ...annotation.scope,
       scopeEdited: !!annotation.scope });
     let saved;
-    try { saved = !old || old.value.deleted ? await appendItem(ctx, id, value, old?.revision || 0) : await put(ctx, id, value, old.revision); }
+    try { saved = await put(ctx, id, value, old); }
     catch (error) { if (n < 4 && conflict(error)) continue; throw error; }
     if (schedule && (value.analysisStatus !== "ready" || value.indexStatus !== "ready")) await enqueue(ctx, [id], `ingest:${info.sha256}:${requestId(id)}:${value.descriptionVersion}:${requestId(value.refs.map(r => r.ref).sort().join("|"))}`);
     return saved;
@@ -211,7 +263,7 @@ async function updateItem(ctx, id, update, version, accept) {
   for (let n = 0; n < 5; n++) {
     const row = await get(ctx, id);
     if (!row || row.value.deleted || version !== undefined && row.value.descriptionVersion !== version || accept && !accept(row.value)) return null;
-    try { return await put(ctx, id, { ...row.value, ...update, updatedAt: Date.now() }, row.revision); }
+    try { return await put(ctx, id, { ...row.value, ...update, updatedAt: Date.now() }, row); }
     catch (error) { if (n === 4 || !conflict(error)) throw error; }
   }
 }
@@ -370,6 +422,7 @@ module.exports.process = async ctx => {
   return result;
 };
 module.exports.loaded = async ctx => {
+  const summary = await ensureSummary(ctx);
   const paused = await ctx.api.getState("recoveryPaused", "channel");
   let cursor;
   do {
@@ -378,14 +431,14 @@ module.exports.loaded = async ctx => {
     cursor = page.nextCursor;
   } while (cursor);
   if (ctx.api.profileMedia) await ctx.api.jobs({ action: "start", actionId: "syncProfiles", input: {}, requestKey: "profiles:" + Date.now() });
-  if (!paused && (await all(ctx)).some(row => row.value.indexBackend !== INDEX_BACKEND || ["fallback", "pending"].includes(row.value.indexStatus))) await enqueue(ctx, [], "recover:" + Date.now());
+  if (!paused && summary.value.recover) await enqueue(ctx, [], "recover:" + Date.now());
 };
 module.exports.profileChanged = ctx => ctx.api.jobs({ action: "start", actionId: "syncProfiles", input: {}, requestKey: "profiles:" + Date.now() });
 module.exports.recover = async ctx => {
   if (await ctx.api.getState("recoveryPaused", "channel")) return;
   const status = await ctx.api.getState("retrievalStatus", "channel");
   if (status?.nextRetryAt > Date.now() || (await ctx.api.jobs({ action: "list", statuses: ["running", "queued"] })).jobs?.length) return;
-  if ((await all(ctx)).some(row => row.value.indexBackend !== INDEX_BACKEND || ["fallback", "pending"].includes(row.value.indexStatus))) await enqueue(ctx, [], `recover:${Math.floor(Date.now() / 900000)}`);
+  if ((await ensureSummary(ctx)).value.recover) await enqueue(ctx, [], `recover:${Math.floor(Date.now() / 900000)}`);
 };
 module.exports.syncProfiles = async ctx => {
   const job = await ctx.api.jobs({ action: "current" });
@@ -564,12 +617,12 @@ module.exports.save = async ctx => {
     }
     value.refs = refs;
   }
-  await put(ctx, input.id, value, row.revision);
+  await put(ctx, input.id, value, row);
   if (changed) await enqueue(ctx, [input.id], `edit:${input.id.slice(0, 64)}:${requestId(input.id)}:${value.descriptionVersion}`);
   return { saved: true, rebuilding: changed };
 };
 async function removeItem(ctx, row) {
-  if (!row.value.deleted) await put(ctx, row.key, { ...row.value, deleted: true, updatedAt: Date.now() }, row.revision);
+  if (!row.value.deleted) await put(ctx, row.key, { ...row.value, deleted: true, updatedAt: Date.now() }, row);
   await ctx.api.vectorIndex({ action: "delete", scope: "channel", collection: "items", ids: [row.key] });
   if (ctx.api.assets && Array.isArray(row.value?.refs)) {
     for (const ref of row.value.refs) {
@@ -685,17 +738,56 @@ function contextChatLabel(chat) {
   const fallback = `${kind === "group" ? "群" : "私聊"} ${suffix}`;
   return name === chat.id || name === targetId || name === fallback || (thread && name === `${targetId}:thread:${thread}`) ? fallback : `${name}（${suffix}）`;
 }
+async function libraryPage(ctx, input, summary) {
+  const requested = Math.max(0, Math.trunc(Number(input.offset) || 0));
+  const filtered = ["query", "status", "profileId", "chatId", "source", "analysis"].some(key => !!input[key]);
+  const counts = summary?.value;
+  if (!counts || filtered) {
+    const where = {};
+    if (counts?.legacy === 0) where.deleted = false;
+    if (counts && input.source && input.source !== "profile") where["source.type"] = input.source;
+    if (counts && input.status === "disabled") where.enabled = false;
+    if (counts && input.analysis === "ready") where.analysisStatus = "ready";
+    const totals = counts || emptyCounts();
+    const first = [], records = [];
+    let total = 0;
+    for await (const page of itemPages(ctx, where)) for (const row of page) {
+      if (row.value.deleted) continue;
+      if (!counts) tally(totals, row.value, 1);
+      if (filtered && !matchesFilter(row, input)) continue;
+      if (total < 48) first.push(row);
+      if (total >= requested && records.length < 48) records.push(row);
+      total++;
+    }
+    return { records: records.length ? records : first, offset: records.length ? requested : 0, total, counts: totals };
+  }
+  const offset = requested < counts.total ? requested : 0;
+  let cursor = offset && input.pageVersion === summary.revision ? input.pageCursor : null;
+  let skip = cursor ? 0 : offset;
+  const records = [];
+  do {
+    ctx.signal?.throwIfAborted();
+    const page = await ctx.api.database({ name: "library", scope: "channel", collection: "items", action: "query",
+      where: counts.legacy ? {} : { deleted: false }, limit: Math.min(50, skip + 48 - records.length), ...(cursor ? { cursor } : {}) });
+    const active = page.records.filter(row => !row.value.deleted);
+    records.push(...active.slice(skip, skip + 48 - records.length));
+    skip = Math.max(0, skip - active.length);
+    cursor = page.nextCursor;
+  } while (cursor && records.length < 48);
+  return { records, offset, total: counts.total, counts, nextCursor: cursor };
+}
 module.exports.list = async ctx => {
-  const rows = await all(ctx), input = ctx.input || {}, offset = Math.max(0, Math.trunc(Number(input.offset) || 0));
-  const filtered = rows.filter(row => matchesFilter(row, input));
+  const input = ctx.input || {}, summary = (await db(ctx, "counters", SUMMARY)).record;
+  if (summary && input.ifVersion === summary.revision)
+    return { unchanged: true, jobs: (await ctx.api.jobs({ action: "list" })).jobs || [] };
+  const { records, offset, total, counts, nextCursor } = await libraryPage(ctx, input, summary);
   const pref = (await db(ctx, "settings", text(input.settingsChatId ?? input.chatId, 200) || "default")).record;
   const contexts = await ctx.api.listContexts();
-  return { items: filtered.slice(offset, offset + 48).map(r => ({ id: r.key, revision: r.revision, caption: r.value.caption, meaning: r.value.meaning, name: r.value.name, enabled: r.value.enabled,
+  return { items: records.map(r => ({ id: r.key, revision: r.revision, caption: r.value.caption, meaning: r.value.meaning, name: r.value.name, enabled: r.value.enabled,
     profileIds: r.value.profileIds || [], roleProfileId: roleProfileId(r.value), chatMode: r.value.chatMode, chatIds: r.value.chatIds || [], source: r.value.source?.type,
     analysisStatus: r.value.analysisStatus, indexStatus: r.value.indexStatus, error: r.value.error, assetRef: usableRef(r.value, "")?.ref })),
-    total: filtered.length, offset, nextOffset: offset + 48 < filtered.length ? offset + 48 : null,
-    counts: { total: rows.length, ready: rows.filter(r => r.value.indexStatus === "ready").length,
-      searchable: rows.filter(r => r.value.analysisStatus === "ready").length, failed: rows.filter(r => r.value.error).length },
+    total, offset, nextOffset: offset + 48 < total ? offset + 48 : null, nextCursor, version: summary?.revision,
+    counts: { total: counts.total, ready: counts.ready, searchable: counts.searchable, failed: counts.failed },
     retrievalStatus: await ctx.api.getState("retrievalStatus", "channel"),
     inherited: input.settingsChatId || input.chatId ? !pref : pref?.value?.frequency == null && pref?.value?.cooldownSeconds == null,
     preferences: { ...await settings(ctx, input.settingsChatId ?? input.chatId ?? ""), revision: pref?.revision || 0 },
@@ -733,11 +825,15 @@ module.exports.importBundle = async ctx => {
     }
     const bundle = await engine(ctx, { action: "bundleInfo", hash: info.sha256 });
     if (bundle.history) {
-      const items = await all(ctx, true);
+      const legacy = new Map();
+      for await (const page of itemPages(ctx)) for (const row of page) {
+        const legacyId = row.value.source?.legacyId;
+        if (legacyId && !legacy.has(legacyId)) legacy.set(legacyId, row.key);
+      }
       for (let index = 0; index < bundle.count; index++) {
         const entry = await engine(ctx, { action: "bundleItem", hash: info.sha256, index });
         const kind = entry.kind === "recognition" ? "recognition" : "search";
-        const subject = kind === "recognition" ? items.find(row => row.value.source?.legacyId === entry.assetId)?.key || text(entry.assetId, 256) : text(entry.chatId, 256);
+        const subject = kind === "recognition" ? legacy.get(entry.assetId) || text(entry.assetId, 256) : text(entry.chatId, 256);
         if (!subject) throw Error("旧记录缺少所属图片或聊天");
         const key = "legacy:" + requestId(String(entry.channelId) + ":" + String(entry.id) + ":" + kind);
         if (!(await journal(ctx, { action: "get", key })).record) await journal(ctx, { action: "put", key, expectedRevision: 0, value: {
@@ -1107,13 +1203,11 @@ module.exports.beforeModel = async ctx => {
   return { systemPromptAppend, contextItems: [{ key: "availability", content: `${availability}${collection}` }] };
 };
 async function hasVisible(ctx) {
-  let cursor;
-  do {
-    ctx.signal?.throwIfAborted();
-    const page = await ctx.api.database({ name: "library", scope: "channel", collection: "items", action: "query", limit: 100, ...(cursor ? { cursor } : {}) });
-    if (page.records.some(row => visible(ctx, row.value))) return true;
-    cursor = page.nextCursor;
-  } while (cursor);
+  const summary = (await db(ctx, "counters", SUMMARY)).record;
+  if (summary?.value.total === 0) return false;
+  for await (const page of itemPages(ctx, summary?.value.legacy === 0 ? { deleted: false } : undefined)) {
+    if (page.some(row => visible(ctx, row.value))) return true;
+  }
   return false;
 }
 module.exports.beforeSend = async ctx => {

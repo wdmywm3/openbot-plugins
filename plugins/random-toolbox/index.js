@@ -6,9 +6,11 @@ function integer(value, fallback, minimum, maximum) {
 module.exports.handle = async function handle({ command, args, principal, message, api, config = {} }) {
   if (command.name === "coin") return { text: Math.random() < 0.5 ? "正面" : "反面" };
   if (command.name === "random") {
-    const numbers = String(args || "").match(/-?\d+/g)?.map(Number) || [];
-    const minimum = numbers.length > 1 ? numbers[0] : 1;
-    const maximum = numbers.length > 1 ? numbers[1] : (numbers[0] || 100);
+    const raw = String(args ?? "").normalize("NFKC").trim();
+    const bounds = /^([+-]?\d+)(?:(?:\s+|\s*[-–—~至到,]\s*)([+-]?\d+))?$/.exec(raw || "100");
+    if (!bounds || (bounds[2] === undefined && Number(bounds[1]) < 1)) return { text: "请填写正整数上限或两个整数，例如 /random 1-10、/random -5 5" };
+    const minimum = bounds[2] === undefined ? 1 : Number(bounds[1]);
+    const maximum = Number(bounds[2] ?? bounds[1]);
     const lower = Math.min(minimum, maximum);
     const upper = Math.max(minimum, maximum);
     const maxRange = integer(config.maxRange, 1000000, 1, 1000000000);

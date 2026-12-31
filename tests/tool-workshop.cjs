@@ -59,7 +59,9 @@ async function main() {
   await assert.rejects(f.call("run", { id: draft.id, revision: 1, input: { text: "a", unexpected: true } }), /未声明/);
   await assert.rejects(f.call("run", { id: draft.id, revision: 1, input: {} }), /必填/);
   await assert.rejects(f.call("manage", draft), /版本已变化/);
-  const edited = await f.call("manage", { ...draft, revision: 1, code: "module.exports.run = ctx => ({text:ctx.input.text.toUpperCase()});" });
+  const edited = await f.call("manage", { ...draft, title: "转大写", revision: 1, code: "module.exports.run = ctx => ({text:ctx.input.text.toUpperCase()});" });
+  const listing = (await f.call("manage", { action: "list" })).tools.find(item => item.id === draft.id);
+  assert.equal(listing.title, draft.title); assert.equal(listing.draftTitle, "转大写");
   assert.equal(edited.revision, 2); assert.equal(edited.savedRevision, 1); assert.equal(edited.tested, false);
   assert.equal((await f.call("run", { id: draft.id, revision: 1, input: { text: " x   y " } })).result.text, "x y", "draft edits retain the published version");
   assert.equal((await f.call("manage", { action: "test", id: draft.id, revision: 2, input: { text: "a" }, expectedJson: JSON.stringify({ text: "wrong" }) })).passed, false);

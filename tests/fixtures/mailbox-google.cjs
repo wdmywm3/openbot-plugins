@@ -51,7 +51,14 @@ function googleFixture() {
     const q = url.searchParams, data = options.body ? JSON.parse(options.body) : {}, method = options.method;
     api.calls.push({ resource, method, q: Object.fromEntries(q) });
     if (resource === "profile") return response({ emailAddress: "owner@example.test", messagesTotal: messages.size, threadsTotal: 1, historyId: String(history) });
-    if (resource === "history") return api.expired ? response({}, 404) : response({ historyId: String(history), history: changes.filter(c => +c.id > +q.get("startHistoryId")) });
+    if (resource === "history") {
+      if (api.expired) return response({}, 404);
+      if (api.historyOverride) return response(api.historyOverride);
+      const rows = changes.filter(c => +c.id > +q.get("startHistoryId"));
+      const offset = Number(q.get("pageToken") || 0), end = offset + (api.historyPageSize || rows.length);
+      return response({ historyId: String(history), history: rows.slice(offset, end),
+        ...(end < rows.length ? { nextPageToken: String(end) } : {}) });
+    }
     if (kind === "labels") {
       if (method === "POST") { const label = { id: "Label_" + ++seq, name: data.name }; labels.push(label); return response(label); }
       return response(id ? { ...labels.find(l => l.id === id), messagesTotal: 2, messagesUnread: 1 } : { labels });

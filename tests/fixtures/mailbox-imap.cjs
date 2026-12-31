@@ -13,6 +13,10 @@ async function createMailboxFixture(root) {
   execFileSync(openssl, ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=localhost",
     "-addext", "subjectAltName=IP:127.0.0.1", "-keyout", key, "-out", ca], { stdio: "pipe" });
   const state = { messages: [], validity: 23, online: true, connections: 0, commands: [], sockets: new Set(), sent: [] };
+  state.idlers = new Set();
+  state.notify = () => {
+    for (const socket of state.idlers) socket.write("* " + state.messages.length + " EXISTS\r\n");
+  };
   const folders = new Map([["INBOX", state.messages], ["Archive", []], ["Trash", []]]);
   const cert = { cert: fs.readFileSync(ca), key: fs.readFileSync(key) };
   const smtp = tls.createServer(cert, socket => {
@@ -47,13 +51,15 @@ async function createMailboxFixture(root) {
   await new Promise(resolve => smtp.listen(0, "127.0.0.1", resolve));
   const server = tls.createServer({ cert: fs.readFileSync(ca), key: fs.readFileSync(key) }, socket => {
     state.sockets.add(socket);
-    socket.on("close", () => state.sockets.delete(socket));
+    socket.on("close", () => { state.sockets.delete(socket); state.idlers.delete(socket); });
     socket.on("error", () => {});
     state.connections++;
     if (!state.online) { socket.destroy(); return; }
     socket.setEncoding("utf8");
     const write = line => socket.write(line + "\r\n");
-    write("* OK [CAPABILITY IMAP4rev1 MOVE] test mailbox");
+    const capabilities = "IMAP4rev1 MOVE" + (state.idle ? " IDLE" : "");
+    write("* OK [CAPABILITY " + capabilities + "] test mailbox");
+    let idleTag;
     let selected = state.messages;
     let buffer = "", continued = "";
     socket.on("data", data => {
@@ -69,10 +75,16 @@ async function createMailboxFixture(root) {
           if (!literal[2]) write("+ continue");
           continue;
         }
+        if (line === "DONE" && idleTag) {
+          state.idlers.delete(socket); write(idleTag + " OK done"); idleTag = null; continue;
+        }
         const [, tag, command] = /^(\S+) (.+)$/.exec(line);
         if (!command.startsWith("LOGIN")) state.commands.push(command);
         const ok = () => write(tag + " OK done");
-        if (command === "CAPABILITY") write("* CAPABILITY IMAP4rev1 MOVE");
+        if (command === "IDLE" && state.idle) {
+          idleTag = tag; state.idlers.add(socket); write("+ idling"); continue;
+        }
+        if (command === "CAPABILITY") write("* CAPABILITY " + capabilities);
         else if (command.startsWith("LOGIN ")) {
           if (!command.includes("test-pass")) { write(tag + " NO login refused"); continue; }
         } else if (/^L(?:IST|SUB) /.test(command)) {

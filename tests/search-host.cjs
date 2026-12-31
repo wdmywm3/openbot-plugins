@@ -99,6 +99,23 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
         if (url === illustration) return new Response(new ReadableStream({ start(controller) {
           controller.enqueue(drawing.subarray(0, 11)); controller.enqueue(drawing.subarray(11)); controller.close();
         } }), { headers: { "content-type": "image/png" } });
+        if (url === "https://qianfan.baidubce.com/v2/tools/image_similar_info") {
+          assert.equal(options.headers.authorization, "Bearer fixture-key");
+          assert.equal(JSON.parse(options.body).image, bytes.toString("base64"));
+          return Response.json({ code: "0", result: { res_data: { res_items: [{ fromurl: "https://example.org/baidu", sim_level: 3 }] } } });
+        }
+        if (url === "https://saucenao.com/search.php" || url.startsWith("https://api.trace.moe/search?")) {
+          assert.equal(options.redirect, "error");
+          const trace = url.startsWith("https://api.trace.moe/");
+          const form = options.body;
+          assert.equal(form.get("api_key"), trace ? null : "fixture-key");
+          const uploaded = form.get(trace ? "image" : "file");
+          assert.equal(uploaded.type, "image/png");
+          assert.deepEqual(Buffer.from(await uploaded.arrayBuffer()), bytes);
+          if (trace) return Response.json({ result: [{ anilist: { id: 44, title: { native: "动画" } }, episode: 2, from: 3.5, similarity: 0.95 }] });
+          return Response.json({ header: { status: 0 }, results: [
+            { header: { similarity: "96.2" }, data: { member_name: "画师", ext_urls: ["https://example.org/work"] } }] });
+        }
         const body = JSON.parse(options.body);
         if (url === "https://vision.googleapis.com/v1/images:annotate") {
           assert.equal(body.requests[0].image.content, bytes.toString("base64"));
@@ -117,6 +134,34 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     }
     const images = await complete("plugin__search__search_by_image", { action: "start", requestKey: "image", input: { messageId: "source" } });
     assert.equal(images.pages[0].title, "Source"); assert.equal(requests, 1);
+    const imageTool = "plugin__search__search_by_image";
+    const available = () => runtime.pluginToolSchemas(context).some(schema => schema.function.name === imageTool);
+    plugin.config.imageProvider = "off";
+    assert.equal(available(), false);
+    for (const source of ["baidu", "saucenao", "trace", "auto"]) {
+      plugin.config.imageProvider = source;
+      assert.equal(available(), true);
+    }
+    for (const key of ["baiduKey", "saucenaoKey"]) registry.setPluginState(channel, "search", "channel", "bot", "secret:" + key, { encrypted: "fixture" });
+    const byKind = imageKind => complete(imageTool, { action: "start", requestKey: "image-" + imageKind, input: { messageId: "source", imageKind } });
+    assert.equal((await byKind("general")).pages[0].url, "https://example.org/baidu");
+    assert.equal((await byKind("illustration")).pages[0].author, "画师");
+    assert.equal((await byKind("anime")).pages[0].fromSeconds, 3.5);
+    assert.equal(requests, 4);
+    for (const source of ["google", "baidu", "saucenao", "trace"]) {
+      assert.equal(registry.getPluginState(second, "search", "global", "global", "image-quota:" + source).calls.length, 1);
+    }
+    plugin.config.imageProvider = "google";
+    registry.setPluginState(second, "search", "global", "global", "image-quota:google", { calls: Array(999).fill(Date.now()) });
+    const lastSearch = id => runtime.runNativePluginTool(imageTool, { messageId: "source" },
+      { ...context, requestId: "quota-" + id, currentToolCallId: "quota-" + id, signal: AbortSignal.timeout(15000) });
+    const lastPair = await Promise.all([lastSearch(1), lastSearch(2)]);
+    assert.equal(lastPair.filter(job => job.status === "completed").length, 1);
+    const limited = lastPair.find(job => job.status === "failed");
+    assert.equal(limited?.errorCode, "PLUGIN_PUBLIC_ERROR");
+    assert.match(limited.error, /Cloud Vision.*1000 次/);
+    assert.equal(requests, 5);
+    assert.equal(registry.getPluginState(channel, "search", "global", "global", "image-quota:google").calls.length, 1000);
     assert.equal((await complete("web_search", { query: "example" })).results[0].snippet, "Verified source");
     const ongoing = await runtime.runNativePluginTool("plugin__search__web_search",
       { action: "start", requestKey: "overlap", input: { query: "overlap" } }, context);

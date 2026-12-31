@@ -1,12 +1,13 @@
 "use strict";
 
 const { createInterface } = require("node:readline");
-const handlers = require("./mailbox.cjs").handlers();
 const send = message => process.stdout.write(JSON.stringify(message) + "\n");
+const listener = require("./imap.cjs").createListener(() => send({ type: "signal" }));
+const handlers = require("./mailbox.cjs").handlers(undefined, listener);
 const pending = new Map();
 let serial = 0;
 
-createInterface({ input: process.stdin }).on("line", async line => {
+createInterface({ input: process.stdin }).on("close", listener.stop).on("line", async line => {
   const message = JSON.parse(line);
   if (message.type === "api-result") {
     const call = pending.get(message.id);

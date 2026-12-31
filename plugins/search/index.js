@@ -438,7 +438,7 @@ function provider(ctx) {
 }
 async function secret(ctx, name, optional = false) {
   const key = String(await ctx.api.getSecret(name + "Key") || "").trim();
-  if (!key && !optional) throw new Error(`请在搜索插件设置中填写 ${name === "google" ? "Cloud Vision" : name} API Key`);
+  if (!key && !optional) throw new Error(`请在搜索插件设置中填写 ${IMAGE_SOURCES[name]?.label || name} API Key`);
   return key;
 }
 function rejectionDetails(payload) {
@@ -457,6 +457,9 @@ async function request(ctx, endpoint, options = {}) {
   ctx.signal?.throwIfAborted();
   const response = await ctx.api.request(endpoint, { timeoutMs: 30000, ...options });
   ctx.signal?.throwIfAborted();
+  return checkedResponse(response);
+}
+function checkedResponse(response) {
   if (!response.ok) {
     const explanation = response.status === 401 ? "搜索服务未通过身份验证"
       : response.status === 403 ? "搜索服务拒绝访问"
@@ -631,24 +634,60 @@ module.exports.read_webpage = async ctx => {
   const pageUrl = response.url || address;
   return webContent.normalizeWebContent({ rawText: raw, contentType: type, url: pageUrl, maxChars, includeImages: ctx.input.includeImages });
 };
-module.exports.search_by_image = async ctx => {
-  if (ctx.config.imageProvider !== "google") throw new Error("请在搜索插件设置中启用以图搜图");
-  const key = await secret(ctx, "google");
-  if (typeof ctx.api.readMessageAttachment !== "function") throw new Error("请更新 OpenBot，以支持读取图片附件");
-  const input = ctx.input || {};
-  const limitBytes = 10000000; // Google Vision limits the entire JSON request to 10 MB.
-  const count = limit(input.max_results);
-  const body = { requests: [{ image: { content: "" }, features: [{ type: "WEB_DETECTION", maxResults: count }] }] };
-  const imageChars = limitBytes - JSON.stringify(body).length;
-  const host = (await ctx.api.getCapabilities?.())?.limits;
-  const maximum = Math.min(host?.attachmentInlineBytes || 6 * 1024 * 1024, Math.floor(imageChars / 4) * 3);
-  const attachment = await ctx.api.readMessageAttachment({ messageId: input.messageId, index: input.index ?? 0, maxBytes: maximum });
-  if (attachment.type !== "image" || !["image/jpeg", "image/png", "image/webp", "image/gif"].includes(attachment.mimeType)
-    || typeof attachment.data !== "string" || !attachment.data) throw new Error("请选择一张 JPEG、PNG、WebP 或 GIF 图片");
-  if (attachment.data.length > imageChars) throw Object.assign(new Error("图片编码后超过 Google Vision 的 10 MB 请求上限"), { code: "PLUGIN_INPUT_LIMIT" });
-  body.requests[0].image.content = attachment.data;
-  const raw = await json(ctx, "https://vision.googleapis.com/v1/images:annotate", body,
-    { "x-goog-api-key": key }, { maxBodyBytes: limitBytes });
+const DAY = 86400000;
+const IMAGE_SOURCES = {
+  baidu: { label: "百度千帆", provider: "baidu-qianfan", maxBytes: 4 * 1024 * 1024, budget: 100, window: DAY, parse: baiduMatches },
+  google: { label: "Cloud Vision", provider: "google-cloud-vision", maxBytes: 7500000, budget: 1000, window: 31 * DAY, parse: googleMatches },
+  saucenao: { label: "SauceNAO", provider: "saucenao", maxBytes: 10 * 1024 * 1024, budget: 100, window: DAY, parse: sauceMatches },
+  trace: { label: "trace.moe", provider: "trace.moe", maxBytes: 10 * 1024 * 1024, budget: 100, window: DAY, parse: traceMatches },
+};
+const imageError = (code, message, details) => Object.assign(new Error(message), { code, details });
+const quotaError = message => imageError("PLUGIN_PUBLIC_ERROR", message, { reason: "quota_reached" });
+const quotaKey = source => "image-quota:" + source;
+
+// One persistent budget per source across this installation, including custom
+// instance credentials. Reserve before sending, even if the response is lost.
+async function reserveImageSearch(ctx, source) {
+  const { label, budget, window } = IMAGE_SOURCES[source];
+  const now = Date.now();
+  return ctx.api.updateState(quotaKey(source), (current = {}) => {
+    const calls = (current.calls ?? []).filter(time => time > now - window);
+    if (calls.length >= budget) {
+      throw quotaError(`${label} 近 ${window === DAY ? "24 小时" : "31 天"}已达到本机 ${budget} 次搜图上限。`);
+    }
+    if (current.blockedUntil > now) throw quotaError(`${label} 返回的剩余搜图额度为 0，已暂停请求。`);
+    if (source === "baidu" && calls.some(time => time > now - 1000)) throw quotaError("百度千帆每秒最多搜图 1 次。");
+    if (source === "saucenao" && calls.filter(time => time > now - 30000).length >= 4) throw quotaError("SauceNAO 近 30 秒已达到本机 4 次搜图上限。");
+    if (source === "trace" && current.busyUntil > now) throw quotaError("trace.moe 正在处理上一张图片。");
+    return { calls: [...calls, now], ...(source === "trace" ? { busyUntil: now + 45000 } : {}) };
+  }, "global");
+}
+
+function imageRequest(source, key, attachment, count) {
+  const { data, mimeType } = attachment;
+  const size = data.length / 4 * 3 - (data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0);
+  const { label, maxBytes } = IMAGE_SOURCES[source];
+  const options = { method: "POST", redirect: "error", responseType: "json", timeoutMs: 30000 };
+  if (source === "google") {
+    const body = { requests: [{ image: { content: "" }, features: [{ type: "WEB_DETECTION", maxResults: count }] }] };
+    if (data.length + JSON.stringify(body).length > 10000000) throw imageError("PLUGIN_INPUT_LIMIT", "图片编码后超过 Google Vision 的 10 MB 请求上限");
+    body.requests[0].image.content = data;
+    return ["https://vision.googleapis.com/v1/images:annotate", { ...options, headers: { "x-goog-api-key": key, "content-type": "application/json" },
+      body, maxBodyBytes: 10000000 }];
+  }
+  if (size > maxBytes) throw imageError("PLUGIN_INPUT_LIMIT", `图片为 ${size} 字节，超过 ${label} 的 ${maxBytes} 字节上传上限。`);
+  if (source === "baidu") {
+    if (!["image/jpeg", "image/png"].includes(mimeType)) throw imageError("SEARCH_IMAGE_FORMAT", "百度千帆仅支持 JPEG 和 PNG 图片。");
+    return ["https://qianfan.baidubce.com/v2/tools/image_similar_info", { ...options,
+      headers: { authorization: "Bearer " + key, "content-type": "application/json" }, body: { image: data, count }, maxBodyBytes: 6 * 1024 * 1024 }];
+  }
+  const file = { name: source === "trace" ? "image" : "file", filename: "image." + mimeType.slice(6), mimeType, data, maxBytes };
+  options.multipart = { files: [file] };
+  if (source === "trace") return ["https://api.trace.moe/search?anilistInfo&cutBorders=1", options];
+  return ["https://saucenao.com/search.php", { ...options, form: { api_key: key, output_type: 2, db: 999, numres: count, hide: 3 } }];
+}
+
+function googleMatches(raw, count) {
   const response = raw?.responses?.[0];
   if (!response) throw Object.assign(new Error("Cloud Vision 未返回本次图片的搜索结果。"), { code: "SEARCH_VISION_RESPONSE" });
   if (response.error) {
@@ -658,14 +697,154 @@ module.exports.search_by_image = async ctx => {
       { code: "SEARCH_VISION_ERROR", details });
   }
   const web = response.webDetection || {};
-  const images = values => (Array.isArray(values) ? values : []).slice(0, count).filter(item => /^https?:\/\//i.test(item?.url || "")).map(item => ({ url: clip(item.url) }));
-  const matches = {
+  const images = values => (Array.isArray(values) ? values : []).slice(0, count).filter(item => resultLink(item?.url)).map(item => ({ url: item.url }));
+  return {
     fullMatches: images(web.fullMatchingImages), partialMatches: images(web.partialMatchingImages), similarImages: images(web.visuallySimilarImages),
-    pages: (Array.isArray(web.pagesWithMatchingImages) ? web.pagesWithMatchingImages : []).slice(0, count).filter(item => /^https?:\/\//i.test(item?.url || "")).map(item => ({ url: clip(item.url), title: clip(item.pageTitle, 300), fullMatches: images(item.fullMatchingImages), partialMatches: images(item.partialMatchingImages) })),
+    pages: (Array.isArray(web.pagesWithMatchingImages) ? web.pagesWithMatchingImages : []).slice(0, count).filter(item => resultLink(item?.url)).map(item => ({ url: item.url, title: clip(item.pageTitle, 300), fullMatches: images(item.fullMatchingImages), partialMatches: images(item.partialMatchingImages) })),
     entities: (Array.isArray(web.webEntities) ? web.webEntities : []).slice(0, count).map(item => ({ description: clip(item.description, 300), ...(Number.isFinite(item.score) ? { score: item.score } : {}) })),
     labels: (Array.isArray(web.bestGuessLabels) ? web.bestGuessLabels : []).slice(0, count).map(item => clip(item.label, 300)),
   };
-  return { provider: "google-cloud-vision", image: { messageId: attachment.messageId, index: attachment.index }, found: Object.values(matches).some(items => items.length > 0), ...matches };
+}
+
+function resultLink(value) {
+  try { return url(value); } catch { return ""; }
+}
+function baiduMatches(raw, count) {
+  const code = raw?.error_code || raw?.result?.err_code || raw?.code;
+  if (raw?.error || code && code !== "0") {
+    const details = rejectionDetails(raw.error ?? { code: /^-?\d{1,12}$/.test(code) ? Number(code) : code });
+    throw imageError("SEARCH_BAIDU_ERROR", "百度千帆搜图失败" + (details.upstreamCode === undefined ? "。" : `（错误码 ${details.upstreamCode}）。`), details);
+  }
+  const result = raw?.result;
+  if (result?.intervened === 1) throw imageError("SEARCH_IMAGE_BLOCKED", "百度千帆拦截了本次搜图。");
+  const rows = result?.res_data?.res_items ?? [];
+  if (!object(result) || !Array.isArray(rows)) throw imageError("SEARCH_BAIDU_RESPONSE", "百度千帆搜图响应格式无效。");
+  const pages = [], similarImages = [];
+  for (const item of rows.slice(0, count)) {
+    const sourceUrl = resultLink(item?.fromurl), imageUrl = resultLink(item?.objurl);
+    const level = [1, 2, 3].includes(item?.sim_level) ? { similarityLevel: item.sim_level } : {};
+    if (sourceUrl) pages.push({ url: sourceUrl, title: clip(item.title, 300), site: clip(item.site_name, 120), ...level });
+    if (imageUrl) similarImages.push({ url: imageUrl, ...(sourceUrl ? { sourceUrl } : {}), ...level });
+  }
+  return { pages, similarImages };
+}
+
+function sauceMatches(raw, count) {
+  const status = Number(raw?.header?.status);
+  if (Number.isSafeInteger(status) && status < 0) {
+    throw imageError("SEARCH_SAUCENAO_ERROR", `SauceNAO 搜图失败（错误码 ${status}）。`, { upstreamCode: status });
+  }
+  if (!Number.isSafeInteger(status) || !Array.isArray(raw.results)) throw imageError("SEARCH_SAUCENAO_RESPONSE", "SauceNAO 搜图响应格式无效。");
+  const pages = [];
+  for (const { header, data } of raw.results.filter(object).slice(0, count)) {
+    const similarity = Number(header?.similarity) / 100;
+    if (Number(header?.hidden) > 0 || !(similarity >= 0 && similarity <= 1) || !object(data)) continue;
+    const link = Array.isArray(data.ext_urls) && data.ext_urls.map(resultLink).find(Boolean);
+    const title = clip(data.title || data.eng_name || data.jp_name || data.source, 300);
+    const author = clip(data.member_name || data.creator || data.author_name || data.user_name, 160);
+    if (link || title || author) pages.push({ ...(link ? { url: link } : {}), title, author, similarity, site: clip(header.index_name, 120) });
+  }
+  return { pages };
+}
+
+function traceMatches(raw, count) {
+  if (raw?.error) throw imageError("SEARCH_TRACE_ERROR", "trace.moe 搜图失败。");
+  if (!Array.isArray(raw?.result)) throw imageError("SEARCH_TRACE_RESPONSE", "trace.moe 搜图响应格式无效。");
+  const pages = [];
+  for (const row of raw.result.slice(0, count)) {
+    const info = row?.anilist, id = info?.id ?? info;
+    if (!Number.isSafeInteger(id) || id <= 0 || !Number.isFinite(row.similarity) || row.similarity < 0.9 || row.similarity > 1) continue;
+    const title = info.title;
+    const episode = row.episode ?? row.episode_start;
+    pages.push({ url: "https://anilist.co/anime/" + id, title: clip(title?.native || title?.romaji || title?.english || row.filename, 300),
+      ...(episode != null ? { episode: typeof episode === "number" ? episode : clip(episode, 64) } : {}),
+      ...(Number.isFinite(row.from) ? { fromSeconds: row.from } : {}), ...(Number.isFinite(row.to) ? { toSeconds: row.to } : {}),
+      similarity: row.similarity });
+  }
+  return { pages };
+}
+
+async function finishImageSearch(ctx, source, reservation, raw) {
+  const empty = value => value === 0 || value === "0";
+  const depleted = source === "trace" ? raw?.quota > 0 && Number(raw.quotaUsed) >= Number(raw.quota)
+    : source === "saucenao" && empty(raw?.header?.long_remaining);
+  const cooldown = depleted ? DAY : source === "saucenao" && empty(raw?.header?.short_remaining) ? 30000 : 0;
+  if (source !== "trace" && !cooldown) return;
+  const until = cooldown ? Date.now() + cooldown : 0;
+  await ctx.api.updateState(quotaKey(source), current => {
+    // An expired trace.moe lease may already belong to a new request.
+    if (source === "trace" && current.busyUntil !== reservation.busyUntil) return current;
+    return { calls: current.calls, blockedUntil: Math.max(current.blockedUntil || 0, until) };
+  }, "global");
+}
+
+async function searchImageSource(ctx, source, key, attachment, count) {
+  const [endpoint, options] = imageRequest(source, key, attachment, count);
+  const reservation = await reserveImageSearch(ctx, source);
+  let response;
+  try {
+    ctx.signal?.throwIfAborted();
+    response = await ctx.api.request(endpoint, options);
+    ctx.signal?.throwIfAborted();
+  } catch (error) {
+    ctx.signal?.throwIfAborted();
+    if (error.name === "TimeoutError" || /^(ETIMEDOUT|ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN)$/.test(error.code)
+      || error.name === "TypeError" && error.message === "fetch failed") {
+      throw imageError("SEARCH_NETWORK", `${IMAGE_SOURCES[source].label} 搜图请求失败。`);
+    }
+    throw error;
+  } finally {
+    if (!ctx.signal?.aborted) await finishImageSearch(ctx, source, reservation, response?.body);
+  }
+  const matches = IMAGE_SOURCES[source].parse(checkedResponse(response).body, count);
+  return { provider: IMAGE_SOURCES[source].provider, image: { messageId: attachment.messageId, index: attachment.index },
+    found: Object.values(matches).some(items => items.length), ...matches };
+}
+
+async function readSearchImage(ctx, input, sources) {
+  if (!ctx.api.readMessageAttachment || !ctx.api.updateState) throw new Error("请更新 OpenBot，以支持图片读取和搜图额度保护。");
+  const host = (await ctx.api.getCapabilities?.())?.limits;
+  const maxBytes = Math.min(host?.attachmentInlineBytes || 6 * 1024 * 1024, Math.max(...sources.map(source => IMAGE_SOURCES[source].maxBytes)));
+  const attachment = await ctx.api.readMessageAttachment({ messageId: input.messageId, index: input.index ?? 0, maxBytes });
+  if (attachment.available === false) throw imageError("ATTACHMENT_SOURCE_UNAVAILABLE", "这张图片的原件已不在本地。");
+  if (attachment.type !== "image" || !["image/jpeg", "image/png", "image/webp", "image/gif"].includes(attachment.mimeType)
+    || typeof attachment.data !== "string" || !attachment.data) throw new Error("请选择一张 JPEG、PNG、WebP 或 GIF 图片");
+  return attachment;
+}
+
+module.exports.search_by_image = async ctx => {
+  const { imageProvider, autoTrace } = ctx.config;
+  const auto = imageProvider === "auto";
+  if (!auto && !Object.hasOwn(IMAGE_SOURCES, imageProvider)) throw new Error("请在搜索插件设置中启用以图搜图");
+  const input = ctx.input || {}, count = limit(input.max_results);
+  const sources = auto ? ["baidu", "google"] : [imageProvider];
+  if (auto && ["illustration", "anime"].includes(input.imageKind)) sources.unshift("saucenao");
+  if (auto && input.imageKind === "anime" && autoTrace !== false) sources.unshift("trace");
+  const attempts = [];
+  let firstError, best, attachment;
+  for (const source of sources) {
+    ctx.signal?.throwIfAborted();
+    const key = source === "trace" ? "" : await secret(ctx, source, auto);
+    if (source !== "trace" && !key) continue;
+    attachment ??= await readSearchImage(ctx, input, sources);
+    ctx.signal?.throwIfAborted();
+    try {
+      const result = await searchImageSource(ctx, source, key, attachment, count);
+      if (result.found && (source !== "saucenao" || result.pages.some(page => page.similarity >= 0.8))) {
+        return attempts.length ? { ...result, attempts } : result;
+      }
+      if (!best || result.found) best = result;
+      attempts.push({ provider: result.provider, outcome: result.found ? "weak" : "empty" });
+    } catch (error) {
+      ctx.signal?.throwIfAborted();
+      if (!auto || error.code === "SEARCH_IMAGE_BLOCKED" || error.name === "AbortError"
+        || !(error.details?.reason === "quota_reached" || error.code === "PLUGIN_INPUT_LIMIT" || /^(SEARCH_|PLUGIN_HTTP_)/.test(error.code))) throw error;
+      firstError ??= error;
+      attempts.push({ provider: IMAGE_SOURCES[source].provider, code: error.code, status: error.status, message: error.message });
+    }
+  }
+  if (!best) throw firstError || new Error("没有适用于这张图片的搜图服务，请在搜索插件设置中配置对应的 API Key。");
+  return attempts.length > 1 ? { ...best, attempts } : best;
 };
 
 // Stream pages are independently base64 encoded, including partial last triples.

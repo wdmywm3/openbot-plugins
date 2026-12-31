@@ -1,7 +1,7 @@
 {
   "id": "content-monitor",
   "name": "内容监控",
-  "version": "1.1.5",
+  "version": "1.1.6",
   "metadata": {
     "platforms": [
       "napcat",
@@ -9,7 +9,7 @@
       "wechat",
       "feishu"
     ],
-    "changelog": "读取 B 站动态或直播状态失败时，显示对应操作和服务返回的错误码。"
+    "changelog": "合并同一订阅中的重复更新。语义筛选失败会保留待复查内容，连续失败三次后可用 /monitorcheck 重试。"
   },
   "description": "后台监控 Bilibili UP 主和 RSS/Atom Feed，并主动推送到指定聊天",
   "main": "index.js",

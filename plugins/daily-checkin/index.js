@@ -58,16 +58,23 @@ async function databaseCheckin({ command, message, principal, api, config = {} }
       points: Number(previous.points || 0) + gained,
     };
     const ranking = await rankingSnapshot();
+    const currentRank = ranking.value.find(item => item.userId === userId);
+    const nextRanking = sortedEntries(currentRank
+      ? ranking.value.map(item => item.userId === userId ? entry : item)
+      : [...ranking.value, entry]);
+    const repeated = `${entry.name || userId} 今天已经签到，连续 ${entry.streak || 1} 天，共 ${entry.points || 0} 分`;
+    if (already && record && ranking.revision && JSON.stringify(nextRanking) === JSON.stringify(ranking.value))
+      return { text: repeated };
     try {
       // The points and ranking commit together. An interruption cannot leave a
       // successful check-in absent from the ranking or grant the points twice.
       await database({ action: "batch", operations: [
         { action: "put", collection: "users", key: userId, value: entry, expectedRevision: record?.revision || 0 },
         { action: "put", collection: "ranking", key: "top", expectedRevision: ranking.revision,
-          value: sortedEntries([...ranking.value.filter(item => item.userId !== userId), entry]) },
+          value: nextRanking },
       ] });
       return { text: already
-        ? `${entry.name || userId} 今天已经签到，连续 ${entry.streak || 1} 天，共 ${entry.points || 0} 分`
+        ? repeated
         : `${entry.name} 签到成功，获得 ${gained} 分；连续 ${entry.streak} 天，共 ${entry.points} 分` };
     } catch (error) {
       // Retry only a rejected revision, never an uncertain storage failure.

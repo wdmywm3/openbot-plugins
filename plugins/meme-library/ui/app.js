@@ -53,7 +53,16 @@ function jobs(){
  label.textContent=active.status==="failed"?active.error||"处理失败":`${active.status==="queued"?"等待处理":active.status==="running"?"正在处理":"处理已中断"}${p.total?` ${p.completed||0}/${p.total}`:""}${p.failed?`，${p.failed} 张失败`:""}`;
  $("progress").append(label,button(["running","queued"].includes(active.status)?"停止":"继续",async()=>{await (["running","queued"].includes(active.status)?call("stop"):call("job",{action:"resume",id:active.id}));await refresh();}));
 }
-async function refresh(){const current=++serial;refreshing++;try{const result=await call("list",{...filters(),offset});if(current!==serial)return;snapshot=result;
+const cursors=new Map();
+async function refresh(poll=false){const current=++serial;refreshing++;try{
+ const result=await call("list",{...filters(),offset,pageCursor:cursors.get(offset),pageVersion:snapshot?.version,
+   ...(poll&&!exportJob?{ifVersion:snapshot?.version}:{})});
+ if(current!==serial)return;
+ if(result.unchanged){snapshot.jobs=result.jobs;jobs();return;}
+ if(result.version!==snapshot?.version)cursors.clear();
+ offset=result.offset??offset;
+ if(result.nextCursor&&result.nextOffset!=null)cursors.set(result.nextOffset,result.nextCursor);
+ snapshot=result;
  options($("profile-filter"),snapshot.contexts.profiles,"全部角色");options($("chat-filter"),snapshot.contexts.chats,"全部聊天");
  $("sync").hidden=!snapshot.canSyncFavorites;
  const qqSource=$("source").querySelector('option[value="qq"]');
@@ -63,7 +72,7 @@ async function refresh(){const current=++serial;refreshing++;try{const result=aw
  if(exportJob){const job=await call("job",{action:"status",id:exportJob});if(current!==serial)return;if(job.status==="completed"){$("progress").hidden=false;$("progress").append(button("保存导出文件",async()=>{const result=await api.saveFiles(job.result.files.map(file=>file.ref));if(!result.canceled)exportJob="";await refresh();}));}}
  }catch(cause){if(current===serial)throw cause;}finally{refreshing--;}
 }
-function changed(){offset=0;selection.clear();task(refresh);}
+function changed(){offset=0;cursors.clear();selection.clear();task(refresh);}
 $("query").oninput=()=>{clearTimeout(debounce);serial++;debounce=setTimeout(changed,200);};
 for(const id of ["status","profile-filter","chat-filter","source","analysis"])$(id).onchange=changed;
 $("filters").onclick=()=>$("extra-filters").hidden=!$("extra-filters").hidden;
@@ -93,4 +102,4 @@ $("sync").onclick=()=>task(async()=>{await call("sync");await refresh();});
 $("update").onclick=()=>task(async()=>{await call("update",{requestKey:String(Date.now())});await refresh();});
 $("export").onclick=()=>task(async()=>{exportJob=(await call("exportBundle")).id;await refresh();});
 $("previous").onclick=()=>{offset=Math.max(0,offset-48);task(refresh);};$("next").onclick=()=>{offset=snapshot.nextOffset;task(refresh);};
-task(refresh);setInterval(()=>{if(!document.hidden&&!busy&&!refreshing)task(refresh,false);},5000);
+task(refresh);setInterval(()=>{if(!document.hidden&&!busy&&!refreshing)task(()=>refresh(true),false);},5000);

@@ -117,7 +117,55 @@ function fixture() {
       return result; },
     onGenerate(fn) { beforeGenerate = fn; }, onEmbed(fn) { beforeEmbed = fn; }, modelReady(value) { modelReady = value; } };
 }
+async function checkLibraryPages() {
+  const f = fixture(), database = f.ctx.api.database;
+  let queries = 0, transferred = 0;
+  const rows = Array.from({ length: 20001 }, (_, i) => ({ key: "row" + i, revision: 1, value: {
+    id: "row" + i, name: "图" + i, deleted: i >= 5000, indexBackend: "host-v2", indexStatus: "ready", analysisStatus: "ready",
+  } }));
+  f.ctx.api.database = async input => {
+    if (input.action !== "query" || input.collection !== "items") return database(input);
+    const from = Number(input.cursor || 0);
+    const end = input.where?.deleted === false ? 5000 : rows.length;
+    const to = Math.min(end, from + input.limit);
+    queries++; transferred += to - from;
+    return { records: rows.slice(from, to), nextCursor: to < end ? String(to) : null };
+  };
+  await plugin.loaded(f.ctx);
+  queries = 0; transferred = 0;
+  const list = input => plugin.list({ ...f.ctx, input });
+  const first = await list({});
+  assert.equal(first.total, 5000);
+  assert.equal(first.items.length, 48);
+  assert.equal(first.counts.ready, 5000);
+  const second = await list({ offset: first.nextOffset, pageCursor: first.nextCursor, pageVersion: first.version });
+  assert.equal(second.items[0].id, "row48");
+  assert.equal((await list({ ifVersion: second.version })).unchanged, true);
+  assert.equal(queries, 2);
+  assert.equal(transferred, 96);
+  const stale = await list({ offset: 48, pageCursor: "200", pageVersion: -1 });
+  assert.equal(stale.items[0].id, "row48");
+  const filtered = await list({ query: "图1234" });
+  assert.equal(filtered.total, 1);
+  assert.equal(filtered.items[0].id, "row1234");
+  assert.equal(filtered.counts.total, 5000);
+
+  const shared = fixture();
+  const insert = ref => plugin._test.ingest(shared.ctx, ref, { type: "import" }, null, false);
+  await Promise.all([insert("import"), insert("chat"), insert("qq")]);
+  const initial = await plugin.list(shared.ctx);
+  assert.equal(initial.total, 3);
+  await Promise.all(["a", "b"].map(key => plugin.remove({ ...shared.ctx, input: { id: shared.get(key).key, revision: shared.get(key).revision } })));
+  const after = await plugin.list({ ...shared.ctx, input: { ifVersion: initial.version } });
+  assert.equal(after.total, 1);
+  assert.equal(after.items.length, 1);
+  assert.equal((await plugin._test.ingest(shared.ctx, "import", { automatic: true }, null, false)).value.deleted, true);
+  assert.equal((await plugin.list(shared.ctx)).total, 1);
+  await insert("import");
+  assert.equal((await plugin.list(shared.ctx)).total, 2);
+}
 async function main() {
+  await checkLibraryPages();
   const probability = fixture();
   await plugin.importFiles({ ...probability.ctx, input: { refs: ["import"] } });
   await plugin.process({ ...probability.ctx, input: { ids: ["a".repeat(64)] } });

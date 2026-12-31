@@ -23,8 +23,43 @@ function stateApi(initial = {}) {
   const legacy = stateApi({ checkins: { old: { userId: "old", name: "Old", day: 0, points: 100, streak: 2 } } });
   await checkin.handle({ ...ctx("old"), api: legacy.api }); assert.equal(legacy.state.get("checkin:user:old").points, 110);
   assert.equal(legacy.state.get("checkins").old.points, 100, "legacy data is preserved");
+  const stored = new Map();
+  let batches = 0;
+  const durable = ctx("today");
+  durable.api = { ...sign.api, database: async input => {
+    if (input.action === "get") return { record: clone(stored.get(input.collection)) };
+    assert.equal(input.action, "batch"); batches++;
+    for (const op of input.operations) stored.set(op.collection, { revision: batches, value: clone(op.value) });
+  } };
+  await checkin.handle(durable);
+  for (let i = 0; i < 10; i++) assert.match((await checkin.handle(durable)).text, /已.*签到/);
+  assert.equal(batches, 1);
+  stored.get("ranking").value = [];
+  await checkin.handle(durable);
+  assert.equal(batches, 2);
+  assert.equal(stored.get("ranking").value[0].points, 10);
 
   const dice = load("dice-maiden"), rolls = stateApi();
+  let card = { revision: 1, value: { SAN: 60 } };
+  const checkSan = () => dice.handle({ command: { name: "sc" }, principal: { senderId: "player" }, args: "1/1",
+    config: { statsEnabled: false }, api: { database: async input => {
+      if (input.action === "put") {
+        if (input.expectedRevision !== card.revision) throw Error("记录已改变");
+        card = { revision: card.revision + 1, value: clone(input.value) };
+      }
+      return { record: clone(card) };
+    } } });
+  const concurrent = await Promise.all([checkSan(), checkSan()]);
+  assert.equal(card.value.SAN, 58);
+  assert.match(JSON.stringify(concurrent), /59 -> 58/);
+  const growth = { exports: {} };
+  let rolled = 0;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../plugins/dice-maiden/index.js"), "utf8"),
+    { module: growth, Math: Object.assign(Object.create(Math), { random() { rolled++; return 0.999; } }) });
+  const skills = stateApi({ character: { "侦查": 50 } });
+  const grow = () => growth.exports.handle({ command: { name: "en" }, config: { statsEnabled: false }, args: "侦查", api: skills.api });
+  await Promise.all([grow(), grow()]);
+  assert.equal(skills.state.get("character")["侦查"], 70); assert.equal(rolled, 4);
   await Promise.all(Array.from({ length: 40 }, () => dice.handle({ command: { name: "roll" }, args: "1d6", config: {}, api: rolls.api })));
   assert.equal(rolls.state.get("stats").commands, 40); assert.equal(rolls.state.get("stats").dice, 40);
   const noGroupActions = { ...rolls.api, getCapabilities: async () => ({ qqActions: [], groupMemberPrivateMessage: false }), callQq: () => assert.fail("unavailable QQ action") };
@@ -42,6 +77,10 @@ function stateApi(initial = {}) {
   assert.match(JSON.stringify(failed), /未确认暗骰结果已送达/);
   assert.doesNotMatch(JSON.stringify(failed), /1d6 = 3/);
   const random = load("random-toolbox");
+  for (const [args, pattern] of [["1-10", /^1 到 10/], ["-5 -1", /^-5 到 -1/], ["-5--1", /^-5 到 -1/],
+    ["0 0", /^0 到 0/], ["", /^1 到 100/], ["0", /正整数/], ["3.5", /正整数/], ["abc", /正整数/]]) {
+    assert.match((await random.handle({ command: { name: "random" }, args })).text, pattern);
+  }
   const pick = { command: { name: "pickmember" }, principal: { groupId: "OPEN_ID" } };
   assert.match((await random.handle({ ...pick, api: noGroupActions })).text, /无法读取/);
   assert.ok((await random.handle({ command: { name: "coin" }, api: noGroupActions })).text);
@@ -126,6 +165,60 @@ function stateApi(initial = {}) {
   semantic.ctx.api.vectorIndex = async input => { vectorCalls++; return input.action === "sync" ? { indexed: 1 } : { matches: [{ id: "0", similarity: 0.9 }] }; };
   await monitor.poll(semantic.ctx); assert.equal(semantic.calls(), 1); assert(vectorCalls >= 2, "semantic filter runs inside the restricted plugin VM");
   await monitor.handle({ ...semantic.ctx, command: { name: "monitorcheck" } }); assert.equal(semantic.calls(), 1, "semantic hits preserve delivery deduplication");
+  assert.equal(vectorCalls, 2, "already seen items skip synchronization and ranking");
+  const feed = ids => "<rss>" + ids.map(id => `<item><guid>${id}</guid><title>${id}</title></item>`).join("") + "</rss>";
+  const sample = monitoring({ networkStatus: "sent" });
+  Object.assign(sample.ctx.config.subscriptions[0], { semantic: true, include: ["literal"] });
+  sample.ctx.api.getCapabilities = semantic.ctx.api.getCapabilities;
+  let ids = ["old", "a", "b", "b", "literal"], syncs = 0, ranks = 0, available = false;
+  sample.ctx.api.fetchText = async () => feed(ids);
+  sample.ctx.api.vectorIndex = async input => {
+    if (input.action === "sync") { syncs++; return { indexed: 1 }; }
+    ranks++;
+    if (!available) throw Object.assign(Error("private"), { code: "OFFLINE" });
+    return { mode: "hybrid", matches: [{ similarity: 0.91 }] };
+  };
+  await monitor.poll(sample.ctx);
+  assert.equal(syncs, 1); assert.equal(ranks, 2); assert.equal(sample.calls(), 1);
+  assert.equal(sample.cursor().lastErrorCode, "OFFLINE");
+  assert.match((await monitor.handle(sample.ctx)).text, /2 条更新待语义复查/);
+  assert(!sample.cursor().seenIds.includes("a"));
+  ids = ["b"]; available = true;
+  await monitor.poll(sample.ctx);
+  assert.equal(sample.calls(), 3, "an item missing from the next feed is still retried");
+  assert.equal(sample.cursor().pendingFilters.length, 0);
+  ids = ["a", "b", "c", "c"]; await monitor.poll(sample.ctx);
+  assert.equal(sample.calls(), 4); assert.equal(syncs, 2);
+  sample.ctx.config.subscriptions[0].include = ["changed"];
+  ids = ["d"]; await monitor.poll(sample.ctx);
+  assert.equal(syncs, 3, "changing keywords invalidates the index");
+  const paused = monitoring({ networkStatus: "sent" });
+  Object.assign(paused.ctx.config.subscriptions[0], { semantic: true, include: ["literal"] });
+  paused.ctx.api.getCapabilities = semantic.ctx.api.getCapabilities;
+  let failures = 0;
+  paused.ctx.api.vectorIndex = async () => { failures++; throw Error("offline"); };
+  for (let i = 0; i < 5; i++) await monitor.poll(paused.ctx);
+  assert.equal(failures, 3); assert.equal(paused.calls(), 0);
+  paused.ctx.api.vectorIndex = sample.ctx.api.vectorIndex;
+  await monitor.handle({ ...paused.ctx, command: { name: "monitorcheck" } });
+  assert.equal(paused.calls(), 1);
+  const baseline = monitoring({ networkStatus: "sent" });
+  baseline.state.set("cursors", {});
+  Object.assign(baseline.ctx.config.subscriptions[0], { semantic: true, include: ["literal"] });
+  baseline.ctx.api.getCapabilities = semantic.ctx.api.getCapabilities;
+  let requests = 0;
+  baseline.ctx.api.vectorIndex = async () => { requests++; return { mode: "text", matches: [] }; };
+  const oldFeed = Array.from({ length: 50 }, (_, index) => "entry" + index);
+  baseline.ctx.api.fetchText = async () => feed(oldFeed);
+  await monitor.poll(baseline.ctx);
+  await monitor.poll(baseline.ctx);
+  assert.equal(requests, 0, "a baseline and unchanged feed do not invoke retrieval");
+  baseline.ctx.api.fetchText = async () => feed(["later", ...oldFeed]);
+  await monitor.poll(baseline.ctx);
+  assert.equal(baseline.cursor().pendingFilters.length, 1, "keyword fallback does not confirm a semantic miss");
+  baseline.ctx.api.vectorIndex = sample.ctx.api.vectorIndex;
+  await monitor.poll(baseline.ctx);
+  assert.equal(baseline.calls(), 1);
   const excluded = monitoring({ networkStatus: "sent" });
   Object.assign(excluded.ctx.config.subscriptions[0], { semantic: true, include: ["新鲜资讯"], exclude: ["Fresh"] });
   excluded.ctx.api.getCapabilities = semantic.ctx.api.getCapabilities;

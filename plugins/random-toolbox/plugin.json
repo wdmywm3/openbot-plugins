@@ -1,7 +1,7 @@
 {
   "id": "random-toolbox",
   "name": "随机工具箱",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "requiredFeatures": [
     "pluginSettingScopes"
   ],
@@ -14,7 +14,7 @@
     "requirements": [
       "群成员抽取需要当前实例有权限读取群成员列表。"
     ],
-    "changelog": "优先通过通用群成员接口读取群成员，保留 QQ 网关回退，支持读取分多页返回的列表。"
+    "changelog": "支持用 1-10 指定随机整数范围，保留负数区间。"
   },
   "description": "抛硬币、随机数、选项抽取和群成员抽取",
   "main": "index.js",
