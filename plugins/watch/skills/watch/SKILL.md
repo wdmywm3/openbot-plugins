@@ -17,7 +17,7 @@ description: 通用视频阅读：读取聊天视频附件、HTTP/HTTPS 视频�
 
 查找此前已读取内容可用原生 `watch_search({query,job_id?})`。安装统一检索模型后，`watch_status` 在任务就绪时安排字幕或转写的增量索引；结果包含真实时间戳，需要画面证据时仍按该时间补看。此索引覆盖已读取的文字内容，不包含所有视频画面；未命中不代表视频没有相关内容。
 
-OpenBot 中的原生 `watch_start` 和 `watch_zoom` 直接接收下述视频参数，无需外层包装。回执若为 `completed`，从 `result` 取 Watch 的 `job_id`；若为 `running`，保存宿主任务 `id`，用 `task({plugin: {action: "status", pluginId: "watch", jobId: id}})` 查询，完成后再取 `job_id`。随后用 MCP `watch_status` 查询视频处理进度，不要混用宿主任务编号和视频任务编号。独立 MCP 的 `watch_start` 同样直接接收视频参数并返回 `job_id`，以实际工具 Schema 为准。
+OpenBot 原生 `watch_start` 和 `watch_zoom` 受理后等待完成回执。后台调用直接接收结果。就绪后取 `result.job_id` 读取画面和字幕。宿主任务 `id` 只用于查询宿主回执。
 
 Watch 把视频转为图片和字幕，理解画面只需要能接收图片的模型。聊天附件可直接通过消息编号读取。
 
@@ -32,7 +32,7 @@ Watch 把视频转为图片和字幕，理解画面只需要能接收图片的�
 - 先用 `task({subagent: {action: "list"}})` 查询可用子代理配置与模型，选能接收图片的模型。
 - 使用 `action: "start"`（`mode: "worker"`），传入具体问题、视频来源或本任务已有的 `job_id`、需要核对的区间、必要上下文，以及 Watch Skill 的实际可见名称。子代理不会自动继承聊天历史和已加载的 Skill 正文。
 - 工具列表包含当前任务所需的 Watch 工具与 Skill 读取工具；需要操作平台页面时，把已授权的内置 `browser` 一并交给任务。子代理负责读取和提交带时间戳的证据，主 Agent 负责面向聊天组织回答。
-- 保存 `taskId` 后释放当前轮次，可继续处理其他消息。不要紧接着反复 `wait` 或查询状态，把后台任务变回同步等待。任务结束后，支持后台完成通知的宿主会在当前聊天空闲时交回主 Agent；用 `task` 的 `subagent` 传 `action: "read"` 读取报告，再判断是否仍需补充回答。后续话题已变化或结果已回复时，不重复发送。只有读到完成结果，才能说已经看过。
+- 保存 `taskId` 后等待结果交回发起方。需要细节时用 `task` 的 `subagent` 传 `action: "read"` 读取报告。中断后只在回执允许续跑时用 `action: "resume"`。已答复或结果过时就略过。
 - 没有可用子代理或当前版本没有后台参数时，仍可使用 Watch 的异步读取任务，保存编号稍后继续，不尝试扩大工具权限。
 
 ## 在线读取与浏览器操作
@@ -50,7 +50,7 @@ Watch 把视频转为图片和字幕，理解画面只需要能接收图片的�
 ## Watch 阅读流程
 
 1. 按用户的问题决定来源与读取范围，调用 `watch_start`。聊天里直接发送或引用的视频，优先传真实 `message_id`，有多个附件时加从0开始的 `attachment_index`；工具从当前聊天读取附件。链接或本地文件传 `source`，不要同时传消息编号。支持公开视频直链、yt-dlp 可解析的平台页面和配置目录内的绝对路径或 `file:` URI；无文件扩展名的明确视频直链加 `source_type: "direct"`，网页可用 `source_type: "page"`。已有来源可传 `import:<token>` 或 `watch:<job_id>`。不要按平台名称拒绝尝试，也不要把电脑路径误当成网址。在线默认读取前60秒，文件模式默认读取前600秒，最多12个采样位置。在线按时间采样；文件模式的 `balanced` 按画面变化与字幕密度分配区间，保留首尾锚点，并在区间内选择清晰帧；`uniform` 保持等距采样。平台下载优先选择1080p，实际清晰度以结果中的 `media.width`、`media.height` 为准。
-2. 保存返回的 `job_id`，按 `retry_after_seconds` 查询 `watch_status`，不要密集轮询。任务较慢时先处理独立工作或向用户简短说明进展。失败时根据原因调整一次；登录、来源不可用或依赖缺失需要相应条件恢复，重复调用不会解决。
+2. 独立 MCP 或旧版回执仍在处理时，按 `retry_after_seconds` 用视频编号 `job_id` 查询 `watch_status`。登录、来源不可用或缺少依赖时，等条件恢复再试。
 3. 运行中出现 `storyboard_ready: true` 时可以立即用 `watch_storyboard` 看分镜；出现 `frames_ready: true` 时也可以用 `watch_frames` 看原图。语音标记 `pending` 表示仍在转写，之后按需取字幕。只问画面时，分镜足够就可以回复。
    `ready` 表示资料准备完成。若 `storyboard.available` 为真，先调用 `watch_storyboard({job_id,page:0})` 读取分镜图及各格对应的时间、字幕节选，每页最多12格，沿 `next_page` 继续。图片上的编号对应返回的 `cell_id`，`timestamp_seconds` 是实际画面时刻，`range` 是该格关联的上下文区间。不能把一张采样图当作整个区间内的连续画面，也不能把区间字幕当作截图瞬间的台词。`transcript.truncated` 为真或问题需要完整口述内容时，用 `watch_transcript` 沿 `next_offset` 分页。分镜不可用、旧任务没有分镜或需要直接读高清画面时，使用 `watch_frames`（每页最多四张）。状态信息与时间戳清单不等于看到图片；模型不能接收图片时，只依据读到的字幕回答并说明范围。
 4. 需要观察某一格前后的动作或重新裁剪时，调用 `watch_zoom({job_id,cell_id})`，务必使用产生该张分镜图的任务编号。浏览器任务会回到原页面重新读取，文件任务复用原文件，默认6个采样位置，返回新的任务编号；就绪后用 `watch_frames` 读取独立高清画面。若需要跨格区间或精确时刻，用 `watch_start` 的 `source: "watch:<job_id>"`，设置原视频的 `start_seconds`、`end_seconds` 或 `timestamps`。显式时间点不会被清晰帧选择移动。在线单段不超过60秒，文件单段不超过600秒。代码、小字、动作切换和关键转折应按问题补看，概览足够时不额外逐张读取所有高清帧。

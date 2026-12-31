@@ -102,6 +102,54 @@ function stateApi(initial = {}) {
         push: async () => { calls++; if (current instanceof Error) throw current; return current; } } };
     return { ...f, ctx, calls: () => calls, result: value => { current = value; }, cursor: () => f.state.get("cursors").s };
   }
+  for (const mode of ["auto", "main", "deputy", "piggyback", "silent"]) {
+    const f = monitoring(null), notices = [];
+    f.ctx.config.subscriptions[0].reportMode = mode;
+    f.ctx.api.publishConversationEvent = async input => {
+      notices.push(input);
+      if (notices.length === 1) throw Error("lost acknowledgement");
+      return { accepted: true, id: "accepted" };
+    };
+    await monitor.poll(f.ctx);
+    await monitor.poll(f.ctx, { force: true });
+    assert.equal(f.calls(), 0);
+    assert.equal(f.cursor().seenIds.includes("new"), true);
+    if (mode === "silent") { assert.equal(notices.length, 0); continue; }
+    assert.equal(notices.length, 2);
+    assert.deepEqual(notices[1], notices[0]);
+    assert.equal(notices[0].reportTo, mode === "piggyback" ? "main" : mode);
+    if (mode === "piggyback") assert.equal(notices[0].delivery, mode);
+  }
+  {
+    const f = monitoring(null), attempts = [], ids = [];
+    let enabled = false;
+    const inactive = "onebot:group:A", active = "onebot:group:B", topic = active + ":thread:demo";
+    Object.assign(f.ctx.config.subscriptions[0], { reportMode: "deputy", targetChatIds: [inactive, active, topic] });
+    f.ctx.api.publishConversationEvent = async input => {
+      attempts.push(input.chatId);
+      ids.push(input.id);
+      if (!enabled && input.chatId === inactive) throw Object.assign(Error("管家未开启"), { code: "DISABLED" });
+      return { accepted: true, id: "accepted:" + input.chatId };
+    };
+    await monitor.poll(f.ctx);
+    assert.deepEqual(attempts, [inactive, active, topic]);
+    assert.match(f.cursor().lastError, /onebot:group:A/);
+    assert.equal(f.cursor().lastErrorCode, "DISABLED");
+    const first = await f.ctx.api.fetchText();
+    f.ctx.api.fetchText = async () => first.replace("</rss>", "<item><guid>second</guid><title>Second</title></item></rss>");
+    await monitor.poll(f.ctx);
+    assert.deepEqual(attempts, [inactive, active, topic, inactive, inactive, active, topic]);
+    assert.equal(ids[0], ids[3]);
+    assert.notEqual(ids[0], ids[4]);
+    enabled = true;
+    f.ctx.config.subscriptions[0].targetChatIds.push("onebot:group:late");
+    await monitor.poll(f.ctx);
+    assert.deepEqual(attempts.slice(7), [inactive, inactive]);
+    assert.deepEqual(ids.slice(7), [ids[0], ids[4]]);
+    assert.equal(f.cursor().lastError, "");
+    assert.deepEqual(f.cursor().pendingDeliveries, {});
+    assert.equal(f.calls(), 0);
+  }
   for (const [result, detail] of [[{ skipped: true, reason: "disabled_for_chat" }, "插件在目标聊天中不可用"],
     [{ skipped: true }, "宿主跳过了本次推送"], [{ networkStatus: "canceled" }, "已取消发送"]]) {
     const f = monitoring(result); assert.equal((await monitor.poll(f.ctx)).pushed, 0);

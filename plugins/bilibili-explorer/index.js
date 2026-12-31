@@ -1636,11 +1636,27 @@ async function butlerCommand(ctx, command) {
   }
 }
 
-async function biliSendOrganizeReport(ctx, account, schedule, { scanId, chatId, text }) {
+async function biliSendOrganizeReport(ctx, account, schedule, { scanId, chatId, text, mode = "direct", expiresAt = Date.now() + 86400000 }) {
   // A restart between submission and its receipt must not resend an uncertain message.
-  const report = { scanId, chatId, text, state: "unconfirmed" };
+  const report = { scanId, chatId, text, mode, expiresAt, state: mode === "direct" ? "unconfirmed" : "unsent" };
   schedule.report = report;
   await biliSave(ctx, account, "schedule", schedule);
+  if (mode !== "direct") {
+    if (!["main", "deputy", "auto", "flush", "inject", "piggyback", "silent"].includes(mode)) throw new Error("收藏整理的回报方式无效");
+    if (mode !== "silent" && expiresAt > Date.now()) {
+      if (!ctx.api.publishConversationEvent) throw new Error("当前宿主不支持将整理结果交给 Bot");
+      const receipt = await ctx.api.publishConversationEvent({ id: "organize-" + scanId, chatId, expiresAt,
+        ownerPrivate: true, kind: "notice", text: JSON.stringify({ summary: text.slice(0, 2400) }),
+        ...(["flush", "inject", "piggyback"].includes(mode) ? { reportTo: "main", delivery: mode } : { reportTo: mode }) });
+      if (!receipt?.accepted || !receipt.id) throw new Error("收藏整理结果尚未受理");
+      report.eventId = receipt.id;
+    }
+    schedule.lastReport = { ...report, state: report.eventId ? "accepted" : mode === "silent" ? "saved" : "expired" };
+    schedule.reported = scanId;
+    delete schedule.report;
+    await biliSave(ctx, account, "schedule", schedule);
+    return;
+  }
   try {
     const receipt = await ctx.api.push(chatId, [{ type: "text", text }]);
     if (receipt?.skipped || receipt?.networkStatus === "canceled") {
@@ -1697,7 +1713,8 @@ async function biliAutoOrganize(ctx) {
     const done = await biliLoad(work, account, `plan:${scan.id}`);
     if (done.status === "complete" && schedule.reported !== scan.id && schedule.report?.scanId !== scan.id) {
       reporting = true;
-      await biliSendOrganizeReport(work, account, schedule, { scanId: scan.id, chatId, text: `B站收藏整理：${result}` });
+      await biliSendOrganizeReport(work, account, schedule, { scanId: scan.id, chatId, mode: ctx.config.organizeReportMode ?? "direct",
+        text: `B站收藏整理：${result}` });
     }
   } catch (error) {
     const detail = String(error?.message || error).slice(0, 500);

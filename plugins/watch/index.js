@@ -195,7 +195,7 @@ async function browserStart(ctx, request, options, namespace) {
     info: { duration: selected.duration, kind: selected.kind, title: listed.title, tab_id: opened.tabId, media_id: selected.id, frames, audio, captions, warnings } });
 }
 
-module.exports.watch_start = async ctx => {
+async function startMedia(ctx) {
   const input = ctx.input || {};
   if (Object.keys(input).some(key => !START_FIELDS.has(key)) || Boolean(input.source) === Boolean(input.message_id))
     throw new Error("请提供视频来源或消息编号，二者选择一个");
@@ -255,15 +255,43 @@ module.exports.watch_start = async ctx => {
   return call(ctx, "watch_start", request);
 };
 
-module.exports.watch_zoom = async ctx => {
+async function zoomMedia(ctx) {
   const input = ctx.input || {}, namespace = ctx.plugin?.scopeNamespace;
   if (Object.keys(input).some(k => !["job_id", "cell_id", "frame_count", "crop", "request_id"].includes(k))) throw new Error("补看参数无效");
   const prior = await call(ctx, "watch_browser", { action: "source", namespace, job_id: input.job_id, cell_id: input.cell_id });
   if (!prior.browser) return call(ctx, "watch_zoom", input);
-  return module.exports.watch_start({ ...ctx, input: { source: prior.source, mode: "browser", tab_id: prior.tab_id, media_id: prior.media_id,
+  return startMedia({ ...ctx, input: { source: prior.source, mode: "browser", tab_id: prior.tab_id, media_id: prior.media_id,
     start_seconds: prior.start_seconds, end_seconds: prior.end_seconds, frame_count: input.frame_count || 6,
     ...(input.crop ? { crop: input.crop } : {}), ...(input.request_id ? { request_id: input.request_id } : {}) } });
 };
+
+// The MCP service has its own queue. Only the inner terminal state completes
+// the host job. The independent MCP API still returns its original job ID.
+async function readMedia(ctx, start) {
+  const first = await start(ctx);
+  if (!(await ctx.api.getCapabilities?.())?.features?.taskResultRouting) return first;
+  if (first?.skipped) throw Object.assign(new Error("未能读取视频附件"), { code: "PLUGIN_PUBLIC_ERROR" });
+  const job_id = first?.job_id;
+  if (!job_id) throw new Error("视频服务未返回任务编号");
+  let state = first;
+  const deadline = Math.min(ctx.deadlineAt || Infinity, Date.now() + 15 * 60000);
+  while (["queued", "running", "cancelling"].includes(state.status)) {
+    ctx.signal?.throwIfAborted();
+    const wait = Math.min(15000, Math.max(1000, (Number(state.retry_after_seconds) || 5) * 1000));
+    if (Date.now() + wait + 2000 >= deadline) {
+      throw Object.assign(new Error("视频读取仍未完成，请用 watch_status 核对原任务 " + job_id), { code: "PLUGIN_PUBLIC_ERROR" });
+    }
+    await ctx.api.sleep(wait);
+    state = await module.exports.watch_status({ ...ctx, input: { job_id } });
+    if (state.job_id !== job_id) throw new Error("视频任务编号已变化");
+  }
+  if (state.status !== "ready") throw Object.assign(new Error(state.status === "cancelled" ? "视频读取已取消"
+    : state.status === "interrupted" ? "视频读取已中断" : "视频读取状态无效"), { code: "PLUGIN_PUBLIC_ERROR" });
+  return { job_id, status: state.status, ...(first.notice && { notice: first.notice }),
+    publicResult: { job_id, status: "ready", next: "按原要求用该编号读取分镜、画面或字幕后再回答。" } };
+}
+module.exports.watch_start = ctx => readMedia(ctx, startMedia);
+module.exports.watch_zoom = ctx => readMedia(ctx, zoomMedia);
 
 module.exports.watch_status = async ctx => {
   const result = await call(ctx, "watch_status", { job_id: ctx.input?.job_id });

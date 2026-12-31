@@ -157,6 +157,25 @@ if (require.main === module) (async () => {
     assert.equal(!!schedule().reported, retry);
     assert.equal(f.writes.length, 1);
   }
+  for (const mode of ["deputy", "main", "silent", "flush"]) {
+    const id = "onebot:private:99", f = fixture(id), events = [];
+    Object.assign(f.ctx.config, { autoOrganize: true, organizeChat: id, organizeReportMode: mode });
+    f.ctx.message.chatId = "";
+    f.ctx.api.publishConversationEvent = async input => {
+      events.push(input);
+      if (events.length === 1) throw Error("lost acknowledgement");
+      return { accepted: true, id: "task-event" };
+    };
+    for (let round = 0; round < 7; round++) await load().poll(f.ctx);
+    assert.equal(f.writes.length, 1);
+    assert.equal(f.pushes.length, 0);
+    assert.equal(f.state.get("bili:1:schedule").lastReport.state, mode === "silent" ? "saved" : "accepted");
+    if (mode === "silent") { assert.equal(events.length, 0); continue; }
+    assert.equal(events.length, 2);
+    assert.equal(JSON.stringify(events[1]), JSON.stringify(events[0]));
+    assert.equal(events[0].ownerPrivate, true);
+    assert.equal(events[0].reportTo, mode === "flush" ? "main" : mode);
+  }
   const interrupted = fixture(); await interrupted.invoke("biliscan");
   const persist = interrupted.ctx.api.setState;
   let failCache = true;

@@ -37,6 +37,28 @@ function fixture() {
   return { ctx, calls, chunks, bytes, entry };
 }
 (async () => {
+  for (const terminal of ["ready", "failed", "cancelled", "interrupted", "timeout", "abort"]) {
+    const { ctx } = fixture(), abort = new AbortController();
+    ctx.signal = abort.signal;
+    ctx.input = { source: "https://example.org/movie.mp4", mode: "download" };
+    ctx.api.getCapabilities = async () => ({ features: { taskResultRouting: true } });
+    const waits = [];
+    ctx.api.sleep = async ms => { waits.push(ms); if (terminal === "abort") abort.abort(); };
+    if (terminal === "timeout") ctx.deadlineAt = Date.now() + 1000;
+    ctx.api.callTool = async ({ name }) => ({ structuredContent: { job_id: "watch-id",
+      status: name === "watch_start" ? "queued" : waits.length === 1 ? "running" : terminal,
+      retry_after_seconds: 3, result: { raw: "PRIVATE_FRAMES" } } });
+    if (terminal === "ready") {
+      const result = await start(ctx);
+      assert.deepEqual(waits, [3000, 3000]);
+      assert.equal(result.publicResult.job_id, "watch-id");
+      assert.equal(result.publicResult.status, "ready");
+      assert.doesNotMatch(JSON.stringify(result), /PRIVATE_FRAMES/);
+    } else {
+      await assert.rejects(start(ctx), terminal === "abort" ? { name: "AbortError" } : /视频/);
+      if (terminal === "timeout") assert.equal(waits.length, 0);
+    }
+  }
   {
     const older = fixture();
     let page = 0;

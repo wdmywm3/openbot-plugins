@@ -116,19 +116,16 @@ async function main() {
       const job = await executePluginWorker({ code: fs.readFileSync(pkg.scriptPath, "utf8"), filename: pkg.scriptPath,
         owner: "watch", exportName: "watch_start", executionTimeoutMs: 90000,
         context: { plugin: nativeCtx.plugin, message, config: {}, input: { message_id: message.id, frame_count: 2, sampling: "uniform" } },
-        api: { callTool: nativeCall, getCapabilities: async () => ({ limits: PLUGIN_LIMITS }), readMessageAttachment: async input => {
+        api: { callTool: nativeCall, getCapabilities: async () => ({ limits: PLUGIN_LIMITS, features: { taskResultRouting: true } }),
+          sleep: ms => new Promise(resolve => setTimeout(resolve, Math.min(ms, 150))), readMessageAttachment: async input => {
           assert(input.maxBytes <= PLUGIN_LIMITS.attachmentPageBytes); pages++;
           return readMessageAttachment({ root: work, channel: { id: "bot" }, chatId: message.chatId, input,
             resolveMessage: () => message, background: (method, args) => pool.call(method, args, { owner: "watch" }) });
         } } });
       assert(pages > 1);
-      const until = Date.now() + 30000;
-      let result;
-      do {
-        result = (await call("watch_status", { job_id: job.job_id })).structuredContent;
-        if (["ready", "failed"].includes(result.status)) break;
-        await new Promise(resolve => setTimeout(resolve, 100));
-      } while (Date.now() < until);
+      assert.equal(job.publicResult.status, "ready");
+      assert.equal(job.publicResult.job_id, job.job_id);
+      const result = (await call("watch_status", { job_id: job.job_id })).structuredContent;
       assert.equal(result.status, "ready", JSON.stringify(result));
       assert((await call("watch_frames", { job_id: job.job_id })).content.some(b => b.type === "image"));
       console.log(`Large cached group video: ${message.media[0].size} bytes, ${pages} page reads, decoded frames, max timer gap ${Math.round(maxGap)} ms`);

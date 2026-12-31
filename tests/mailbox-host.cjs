@@ -195,7 +195,7 @@ async function until(fn, predicate, label) {
     assert.equal(accepted[0].receipt.id, accepted[1].receipt.id);
     assert.equal(accepted[1].receipt.duplicate, true);
     assert.equal(accepted[0].event.chatId, chatId);
-    assert.equal(accepted[0].event.input.delivery, "flush");
+    assert.equal(accepted[0].event.input.delivery, "queue");
     const evidence = JSON.parse(accepted[0].event.input.text).messages;
     assert.deepEqual(evidence.map(m => m.subject), ["school deadline"]);
     assert.equal(evidence[0].text, "补材料截止周五 17:00");
@@ -218,6 +218,11 @@ async function until(fn, predicate, label) {
     await poll();
     assert.equal(accepted.length, 2);
     const reviewWatch = { action: "start", subject: "school", delivery: "review" };
+    for (const delivery of ["inject", "piggyback"]) {
+      assert.equal((await invoke("watch_mail", { ...reviewWatch, delivery })).delivery, delivery);
+      assert.equal((await invoke("watch_mail", { action: "start", subject: "school" })).delivery, delivery);
+      await invoke("watch_mail", { action: "stop" });
+    }
     const scheduled = (extra = {}, ms = 1400) => ({ ...reviewWatch, ...extra,
       checkAt: new Date(Date.now() + ms + 8 * 3600000).toISOString().replace("Z", "+08:00") });
     const due = input => delay(Math.max(0, Date.parse(input.checkAt) - Date.now() + 25));
@@ -225,7 +230,7 @@ async function until(fn, predicate, label) {
     let beforeReset;
     if (fs.existsSync(path.join(host, "electron/lib/features/channels/channel-proactive-policy.cjs"))) {
       channel.config.proactive = { followup: "notify" };
-      assert.equal((await invoke("watch_mail", reviewWatch)).delivery, "review");
+      assert.equal((await invoke("watch_mail", { action: "start", subject: "school" })).delivery, "review");
       const originId = requestId;
       assert.equal((await invoke("watch_mail", { action: "start", subject: "school" })).delivery, "review");
       messages.push({ uid: 28, subject: "school news", text: "核对材料清单" });
@@ -361,7 +366,7 @@ async function until(fn, predicate, label) {
     const initialUid = messages.at(-1).uid, beforeIdle = accepted.length;
     mail.state.idle = true;
     const idlers = () => mail.state.idlers.size;
-    await invoke("watch_mail", { action: "start", subject: "school" });
+    assert.equal((await invoke("watch_mail", { action: "start", subject: "school", delivery: "flush" })).delivery, "flush");
     await until(idlers, n => n === 1, "subscribed to IDLE");
     assert.equal((await invoke("watch_mail", { action: "status" })).mode, "idle");
     messages.push({ uid: initialUid + 1, subject: "newsletter", text: "ignore" });

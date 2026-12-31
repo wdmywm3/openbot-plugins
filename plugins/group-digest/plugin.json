@@ -1,18 +1,18 @@
 {
   "id": "group-digest",
   "name": "群聊总结",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "metadata": {
     "platforms": [
       "napcat",
       "qqbot",
       "feishu"
     ],
-    "usage": "/groupsummary [关注点]：由当前聊天的 Agent 根据已有上下文总结主要话题、结论与待办。",
+    "usage": "/groupsummary [主 Bot 或副 Bot] [关注点]，总结本群近期话题、结论和待办。",
     "requirements": [
-      "使用实例或群聊当前 Agent 与模型；不单独运行后台模型"
+      "需要 OpenBot 0.2.28 或更高版本。"
     ],
-    "changelog": "更新插件市场分类。"
+    "changelog": "默认由副 Bot 在后台整理。可按群设置总结方式，也可在命令中临时指定主 Bot 或副 Bot。"
   },
   "description": "调用机器人 Agent 总结当前群聊中的近期消息",
   "main": "index.js",
@@ -21,6 +21,8 @@
     "/"
   ],
   "permissions": [
+    "conversation",
+    "conversation:notify",
     "agent"
   ],
   "agent": {
@@ -35,7 +37,7 @@
         "群总结",
         "群聊总结"
       ],
-      "description": "总结当前群聊的近期消息，可在参数中指定关注点",
+      "description": "总结本群近期消息。可指定重点，或在开头写「主 Bot」「副 Bot」选择本次总结方式。",
       "scope": "group",
       "permission": "member",
       "responseMode": "agent"
@@ -44,6 +46,15 @@
   "configSchema": {
     "type": "object",
     "properties": {
+      "wakeTarget": {
+        "type": "string",
+        "title": "总结方式",
+        "scope": "global",
+        "chatOverride": true,
+        "enum": ["deputy", "main"],
+        "ui": { "enumLabels": ["副 Bot 后台整理", "主 Bot 在原聊天整理"] },
+        "default": "deputy"
+      },
       "defaultFocus": {
         "type": "string",
         "title": "默认总结重点",
@@ -81,6 +92,7 @@
         "id": "digestStyleDefaults",
         "title": "总结偏好",
         "fields": [
+          "wakeTarget",
           "defaultFocus"
         ]
       }
@@ -97,6 +109,7 @@
   },
   "category": "ai",
   "requiredFeatures": [
+    "taskResultRouting",
     "pluginSettingScopes"
   ]
 }

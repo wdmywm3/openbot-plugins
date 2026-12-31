@@ -90,9 +90,9 @@ function handlers(open = imap.withInbox, listener) {
     const caps = await checkOwner(ctx), row = await get(ctx), value = row?.value;
     const account = caps.conversationBinding.account;
     const problem = value && bindingProblem(value, caps);
-    if (ctx.input.delivery !== undefined && (ctx.input.action !== "start" || !["flush", "review"].includes(ctx.input.delivery)))
+    if (ctx.input.delivery !== undefined && (ctx.input.action !== "start" || !["queue", "flush", "review", "inject", "piggyback"].includes(ctx.input.delivery)))
       throw imap.failure("MAIL_DELIVERY", "请在开始关注时选择有效的来信提醒方式。");
-    const checkAt = mailCheck.requestedTime(ctx.input);
+    const checkAt = mailCheck.requestedTime({ delivery: "review", ...ctx.input });
     if (ctx.input.action === "status") {
       if (!value || problem) return { active: false, ...(problem ? { reason: reasons[problem] } : {}) };
       const paused = value.active && value.delivery === "review" && reviewProblem(caps);
@@ -119,7 +119,8 @@ function handlers(open = imap.withInbox, listener) {
       throw imap.failure("MAIL_FILTER_CONFLICT", "关注全部来信时请清除发件人和主题条件。");
     const resume = value && !problem && (value.active || value.reason === "expired")
       && JSON.stringify(criteria) === JSON.stringify(value.criteria);
-    const delivery = ctx.input.delivery || (resume && value.delivery === "review" ? "review" : "flush");
+    const delivery = ctx.input.delivery ?? (checkAt ? "review" : resume ? value.delivery || "flush"
+      : reviewProblem(caps) ? "queue" : "review");
     const unavailable = delivery === "review" && reviewProblem(caps);
     if (unavailable) throw unavailable;
     const a = await connectAccount(ctx);
@@ -163,11 +164,12 @@ function handlers(open = imap.withInbox, listener) {
     if (!row?.value.active || row.value.watchId !== ctx.input.watchId || row.value.chatId !== ctx.principal.chatId) return;
     const value = row.value;
     const review = value.delivery === "review";
+    const withdrawable = review || ["queue", "inject", "piggyback"].includes(value.delivery);
     const verifying = review && mailCheck.active(value.check);
     const unknown = reason => mailCheck.active(row.value.check)
       ? { check: mailCheck.finish(row.value.check, "unknown", reason) } : {};
     const pause = async reason => {
-      if (review) await cancelPending(ctx, row, (await ctx.api.getCapabilities()).conversationBinding?.account);
+      if (withdrawable) await cancelPending(ctx, row, (await ctx.api.getCapabilities()).conversationBinding?.account);
       await put(ctx, row, { ...row.value, active: false, reason, pending: null, reviews: [], ...unknown(reasons[reason]) });
       await stopIfUnused(ctx);
       return { active: false, reason: reasons[reason] };
@@ -200,7 +202,7 @@ function handlers(open = imap.withInbox, listener) {
         if (!assessed.notice) return;
       } else if (!value.pending) {
         const pending = { id: "mail:" + value.watchId + ":" + (a.gmail ? imap.hash(result.after) : result.after), after: result.after,
-          ...(review ? { expiresAt: Date.now() + REVIEW_TTL } : {}),
+          ...(withdrawable ? { expiresAt: Date.now() + REVIEW_TTL } : {}),
           text: JSON.stringify({ source: "邮箱来信", criteria: value.criteria, messages: result.messages }) };
         row = await put(ctx, row, { ...next, pending });
       }
@@ -224,9 +226,9 @@ function handlers(open = imap.withInbox, listener) {
       }
       const pending = assessed.notice || row.value.pending;
       if (assessed.notice && pending.expiresAt <= Date.now()) return;
-      if (review && !(pending.expiresAt > Date.now())) return pause("expired");
+      if (withdrawable && !(pending.expiresAt > Date.now())) return pause("expired");
       const receipt = await ctx.api.publishConversationEvent({ id: pending.id, text: pending.text,
-        ...(review ? { delivery: "review", expiresAt: pending.expiresAt } : { delivery: "flush" }),
+        delivery: value.delivery || "flush", ...(pending.expiresAt && { expiresAt: pending.expiresAt }),
         ...(review && value.reviewOrigin ? { reviewOrigin: value.reviewOrigin } : {}),
         kind: "notice", expectedAccount: value.account, ownerPrivate: true });
       if (!receipt?.accepted || !receipt.id) throw imap.failure("MAIL_NOTICE", "来信通知尚未被原私聊受理。");
@@ -236,8 +238,8 @@ function handlers(open = imap.withInbox, listener) {
         return { accepted: true };
       }
       // Keep only the unexpired producer keys for withdrawal. Message bodies belong to the event store.
-      const reviews = review && [...(value.reviews || []).filter(([, expiresAt]) => expiresAt > Date.now()), [pending.id, pending.expiresAt]];
-      await put(ctx, row, { ...row.value, after: pending.after, pending: null, ...(review ? { reviews } : {}),
+      const reviews = pending.expiresAt && [...(value.reviews || []).filter(([, expiresAt]) => expiresAt > Date.now()), [pending.id, pending.expiresAt]];
+      await put(ctx, row, { ...row.value, after: pending.after, pending: null, ...(reviews ? { reviews } : {}),
         lastCheckedAt: new Date().toISOString(), lastError: null });
       if ((result?.more || value.pending) && listener?.active(value.namespace)) listener.signal();
       return { accepted: true };

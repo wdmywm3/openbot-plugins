@@ -154,6 +154,7 @@ function normalizeSubscription(value, index) {
     source: text(item.source),
     events: events.length ? events : (provider === "rss" ? ["post"] : ["post", "video", "liveStart"]),
     targetChatIds: list(targets).filter(id => id.length <= 256),
+    reportMode: item.reportMode ?? "direct",
     include: list(item.include),
     exclude: list(item.exclude),
     semantic: item.semantic === true,
@@ -276,14 +277,38 @@ function pendingDeliveries(value) {
 async function pushEvent(ctx, subscription, delivery, commit) {
   const blocks = [{ type: "text", text: renderEvent(subscription, delivery.item, delivery.eventType) }];
   if (delivery.item.image) blocks.push({ type: "image", url: delivery.item.image });
+  const mode = delivery.reportMode || "direct";
+  if (mode === "silent") return true;
   const delivered = new Set(list(delivery.deliveredChatIds));
+  const retryTargets = delivery.retryChatIds && new Set(list(delivery.retryChatIds));
+  let routingError;
   for (const chatId of [...new Set(subscription.targetChatIds)]) {
-    if (delivered.has(chatId)) continue;
+    if (delivered.has(chatId) || retryTargets && !retryTargets.has(chatId)) continue;
     if (!hasBudget(ctx, 30000)) return false;
     if (list(delivery.uncertainChatIds).includes(chatId)) {
       const previous = delivery.deliveryError;
       if (previous?.chatId === chatId) throw Object.assign(new Error(previous.message), { code: previous.code });
       throw new Error(`推送到 ${chatId} 的结果尚未确认，已暂停这条更新以避免重复发送`);
+    }
+    if (mode !== "direct") {
+      if (!["main", "deputy", "auto", "flush", "inject", "piggyback"].includes(mode)) throw new Error("订阅的通知方式无效");
+      if (!ctx.api.publishConversationEvent) throw new Error("当前宿主不支持将更新交给 Bot");
+      if (delivery.expiresAt <= Date.now()) continue;
+      try {
+        const receipt = await ctx.api.publishConversationEvent({ chatId, kind: "notice", id: delivery.noticeId,
+          expiresAt: delivery.expiresAt, text: delivery.noticeText,
+          ...(["flush", "inject", "piggyback"].includes(mode) ? { reportTo: "main", delivery: mode } : { reportTo: mode }) });
+        if (!receipt?.accepted || !receipt.id) throw new Error("订阅更新尚未受理");
+      } catch (error) {
+        throwIfCanceled(ctx);
+        // An unavailable target must not prevent another group's review.
+        routingError ||= Object.assign(new Error(`${chatId}：${String(error?.message || error).slice(0, 500)}`), { code: error?.code });
+        continue;
+      }
+      delivered.add(chatId);
+      delivery.deliveredChatIds = [...delivered];
+      await commit();
+      continue;
     }
     // Save an in-flight marker before the side effect. A worker interruption
     // must not silently resend a message whose delivery is unknown.
@@ -317,6 +342,8 @@ async function pushEvent(ctx, subscription, delivery, commit) {
     delivery.deliveredChatIds = [...delivered];
     await commit();
   }
+  if (routingError && !delivered.size) throw routingError;
+  if (routingError) return { error: routingError };
   return true;
 }
 
@@ -404,7 +431,7 @@ async function poll(ctx, options = {}) {
   const summaries = [];
   let checked = 0;
   let fetchedCount = 0;
-  let pushed = 0;
+  let pushed = 0, processed = 0;
   let budgetReached = false;
   const requestIntervalMs = integer(config.requestIntervalMs, 800, 0, 30000);
 
@@ -417,22 +444,38 @@ async function poll(ctx, options = {}) {
       cursors[subscription.id] = cursor;
       await storage.save(subscription.id, cursor);
     };
-    checked += 1;
-    try {
-      for (const [key, delivery] of Object.entries(cursor.pendingDeliveries)) {
-        if (!await pushEvent(ctx, subscription, delivery, commit)) {
-          budgetReached = true;
-          break;
-        }
-        delete cursor.pendingDeliveries[key];
+    let partialError;
+    const attempt = async (key, delivery) => {
+      const result = await pushEvent(ctx, subscription, delivery, commit);
+      if (!result) return false;
+      delete cursor.pendingDeliveries[key];
+      if (result.error) {
+        partialError ||= result.error;
+        // Keep the original event ID for retries. Advance the feed once so a
+        // delayed group cannot block new posts or roll back a live transition.
+        cursor.pendingDeliveries["retry:" + delivery.noticeId] = { ...delivery,
+          retryChatIds: delivery.retryChatIds || subscription.targetChatIds.filter(id => !delivery.deliveredChatIds.includes(id)) };
+      }
+      if (!delivery.retryChatIds) {
         if (["post", "video"].includes(delivery.eventType) && delivery.item.id) {
           cursor.seenIds = [...new Set([delivery.item.id, ...list(cursor.seenIds)])].slice(0, 100);
         } else if (["liveStart", "liveEnd"].includes(delivery.eventType)) {
           cursor.liveStatus = delivery.item.status;
         }
-        cursor.lastCheckedAt = Date.now();
-        await commit();
-        pushed += 1;
+        processed++;
+        if (!delivery.reportMode || delivery.reportMode === "direct") pushed++;
+      }
+      cursor.lastCheckedAt = Date.now();
+      await commit();
+      return true;
+    };
+    checked += 1;
+    try {
+      for (const [key, delivery] of Object.entries(cursor.pendingDeliveries)) {
+        if (!await attempt(key, delivery)) {
+          budgetReached = true;
+          break;
+        }
       }
       if (budgetReached) {
         summaries.push(`${subscription.name}：等待下轮继续推送`);
@@ -470,20 +513,20 @@ async function poll(ctx, options = {}) {
 
       const deliver = async (item, eventType) => {
         const key = deliveryKey(item, eventType);
-        const delivery = cursor.pendingDeliveries[key] || { item, eventType, deliveredChatIds: [] };
+        if (Object.keys(cursor.pendingDeliveries).length >= 100) throw new Error("已有 100 条更新等待投递，请检查接收会话");
+        const delivery = cursor.pendingDeliveries[key] || { item, eventType, deliveredChatIds: [],
+          reportMode: subscription.reportMode };
+        if (!delivery.noticeId && delivery.reportMode && delivery.reportMode !== "direct") {
+          delivery.noticeId = "monitor-" + checkedAt + "-" + Math.random().toString(36).slice(2);
+          delivery.expiresAt = checkedAt + 86400000;
+          delivery.noticeText = JSON.stringify({ title: subscription.name.slice(0, 100),
+            summary: renderEvent(subscription, item, eventType).slice(0, 2000), link: String(item.link || "").slice(0, 500) });
+        }
+        if (delivery.reportMode === "silent") cursor.lastRecorded = { eventType, at: checkedAt, text: delivery.noticeText };
         cursor.pendingDeliveries[key] = delivery;
         if (item.id) cursor.pendingFilters = cursor.pendingFilters.filter(entry => entry.item.id !== item.id);
         await commit();
-        if (!await pushEvent(ctx, subscription, delivery, commit)) return false;
-        delete cursor.pendingDeliveries[key];
-        if (["post", "video"].includes(eventType) && item.id) {
-          cursor.seenIds = [...new Set([item.id, ...list(cursor.seenIds)])].slice(0, 100);
-        } else if (["liveStart", "liveEnd"].includes(eventType)) {
-          cursor.liveStatus = item.status;
-        }
-        await commit();
-        pushed += 1;
-        return true;
+        return attempt(key, delivery);
       };
       const { fresh, blocked, warning, errorCode } = await filterUpdates(ctx, subscription, cursor, allItems, options.force);
       fresh.sort((a, b) => Number(a.publishedAt || 0) - Number(b.publishedAt || 0) || Number(b.order || 0) - Number(a.order || 0));
@@ -501,6 +544,7 @@ async function poll(ctx, options = {}) {
         summaries.push(`${subscription.name}：等待下轮继续推送`);
         break;
       }
+      const issue = [partialError?.message, warning].filter(Boolean).join("，");
       cursor = {
         ...cursor,
         seenIds: [...new Set([...itemIds.filter(id => !blocked.has(id)), ...list(cursor.seenIds)])].slice(0, 100),
@@ -508,13 +552,13 @@ async function poll(ctx, options = {}) {
         liveStatus: fetched.live?.status || cursor.liveStatus || "unknown",
         lastCheckedAt: checkedAt,
         lastSuccessAt: checkedAt,
-        lastError: warning,
-        lastErrorCode: errorCode,
+        lastError: issue,
+        lastErrorCode: partialError?.code || errorCode,
         consecutiveFailures: 0,
         nextRetryAt: 0,
       };
       await commit();
-      const summary = [fresh.length ? `发现 ${fresh.length} 条更新` : "", warning].filter(Boolean).join("，");
+      const summary = [fresh.length ? `发现 ${fresh.length} 条更新` : "", issue].filter(Boolean).join("，");
       summaries.push(`${subscription.name}：${summary || "无更新"}`);
     } catch (error) {
       throwIfCanceled(ctx);
@@ -536,7 +580,7 @@ async function poll(ctx, options = {}) {
   }
 
   await storage.finish();
-  return { checked, pushed, subscriptions: subscriptions.length, summaries, budgetReached };
+  return { checked, pushed, processed, subscriptions: subscriptions.length, summaries, budgetReached };
 }
 
 async function handle(ctx) {
@@ -557,7 +601,8 @@ async function handle(ctx) {
   }
   if (ctx.command?.name === "monitorcheck") {
     const result = await poll(ctx, { force: true });
-    return { text: `已检查 ${result.checked}/${result.subscriptions} 个订阅，推送 ${result.pushed} 条\n${result.summaries.join("\n")}`.trim() };
+    const count = result.processed === result.pushed ? `推送 ${result.pushed} 条` : `处理 ${result.processed} 条更新`;
+    return { text: `已检查 ${result.checked}/${result.subscriptions} 个订阅，${count}\n${result.summaries.join("\n")}`.trim() };
   }
   const config = ctx.config || {};
   const subscriptions = (Array.isArray(config.subscriptions) ? config.subscriptions : []).map(normalizeSubscription);

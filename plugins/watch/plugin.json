@@ -1,13 +1,15 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "watch",
-  "version": "0.12.4",
+  "version": "0.12.5",
   "description": "在线读取视频或音频，字幕优先，无字幕时本地转写；支持聊天附件、直链、本地媒体和按时间补看。",
   "extensions": {
     "com.openbot": {
       "displayName": "Watch 视频阅读",
       "category": "utility",
       "permissions": [
+        "conversation",
+        "conversation:notify",
         "history",
         "state",
         "retrieval",
@@ -19,11 +21,11 @@
       "metadata": {
         "usage": "提供视频页面即可优先在线读取；聊天附件、直链和本地视频共用一个入口，支持分镜、字幕和按时间补看。",
         "requirements": [
-          "需要支持插件模型依赖的 OpenBot；安装时准备 Python、FFmpeg、视频下载及本地转写环境",
+          "需要 OpenBot 0.2.28 或更高版本。安装时准备 Python、FFmpeg、视频下载及本地转写环境。",
           "角色启用 Skill 和插件的 MCP 工具。读取 Watch 分镜需要支持图片的模型",
           "安装时下载约 486 MB 的语音模型；本地转写可在设置中关闭"
         ],
-        "changelog": "合并相邻字幕的读取请求。部分字幕读取失败时保留已核对的片段，并说明未读到的数量。"
+        "changelog": "视频读取和局部补看完成后再回报结果。后台任务会把结果交还发起方。"
       },
       "dependencies": {
         "python": {
@@ -168,6 +170,9 @@
         {
           "name": "watch_start",
           "export": "watch_start",
+          "completion": "chat",
+          "title": "视频读取",
+          "successLabel": "资料已就绪",
           "description": "提取视频分镜、字幕或语音转写，支持按时间补看画面。可处理网页、聊天附件、直链和本地文件。在线每段最多60秒，文件每段最多600秒。",
           "scope": "all",
           "permission": "member",
@@ -322,6 +327,9 @@
         {
           "name": "watch_zoom",
           "export": "watch_zoom",
+          "completion": "chat",
+          "title": "视频补看",
+          "successLabel": "资料已就绪",
           "description": "按已有分镜编号补看细节；在线任务重新定位原页面，文件任务复用原文件。",
           "scope": "all",
           "permission": "member",
@@ -457,6 +465,8 @@
         ]
       },
       "requiredFeatures": [
+        "toolCompletionEvents",
+        "taskResultRouting",
         "pluginSettingScopes",
         "pluginModelFiles"
       ]

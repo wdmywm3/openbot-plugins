@@ -1,7 +1,7 @@
 {
   "id": "content-monitor",
   "name": "内容监控",
-  "version": "1.1.6",
+  "version": "1.1.7",
   "metadata": {
     "platforms": [
       "napcat",
@@ -9,7 +9,8 @@
       "wechat",
       "feishu"
     ],
-    "changelog": "合并同一订阅中的重复更新。语义筛选失败会保留待复查内容，连续失败三次后可用 /monitorcheck 重试。"
+    "requirements": ["需要 OpenBot 0.2.28 或更高版本。"],
+    "changelog": "新订阅默认由 Bot 判断提醒方式。开启管家的群聊和话题可独立筛选更新，部分会话投递失败时只重试未受理的会话。"
   },
   "description": "后台监控 Bilibili UP 主和 RSS/Atom Feed，并主动推送到指定聊天",
   "main": "index.js",
@@ -18,6 +19,8 @@
     "/"
   ],
   "permissions": [
+    "conversation",
+    "conversation:notify",
     "reply",
     "state",
     "retrieval",
@@ -128,6 +131,13 @@
               "type": "string",
               "title": "UP 主 UID 或订阅地址",
               "maxLength": 2048
+            },
+            "reportMode": {
+              "type": "string",
+              "title": "更新通知",
+              "enum": ["direct", "auto", "main", "deputy", "flush", "inject", "piggyback", "silent"],
+              "ui": { "enumLabels": ["原样推送", "由 Bot 判断", "主 Bot 排队处理", "副 Bot 筛选", "立即提醒", "补入当前对话", "下次聊天时补入", "仅记录"] },
+              "default": "auto"
             },
             "targetChatIds": {
               "type": "array",
@@ -270,7 +280,7 @@
       "id": "check",
       "kind": "background",
       "title": "立即检查",
-      "resultTemplate": "已检查 {checked} 项，推送 {pushed} 条",
+      "resultTemplate": "已检查 {checked} 项，处理 {processed} 条更新",
       "inputSchema": {
         "type": "object",
         "properties": {}
@@ -279,6 +289,7 @@
   ],
   "category": "subscription",
   "requiredFeatures": [
+    "taskResultRouting",
     "pluginSettingScopes"
   ]
 }

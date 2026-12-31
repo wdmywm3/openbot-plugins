@@ -8,7 +8,7 @@
 
 每张图使用独立的 `_requestKey`。原样重试沿用原标识，修正参数后再提交要换新标识。
 
-- `followup:"event"` 表示已提交，`phase:"queued"` 表示排队。可以继续接话，生成结果会回到当前会话。用户要看成图时，通常用回执里的图片地址回复原聊天。用户只要求生成、暂存或继续改图时，按该用途处理。
+- `followup:"event"` 表示已提交，等回执即可。副 Bot 或子任务调用时直接核对返回的成图。用户只要求暂存或继续改图时，按该用途处理。
 - 用户问进度或要取图时，用 `task({plugin: {action: "result", pluginId: "image-studio", jobId: "启动回执的 id"}})` 读取同一聊天的任务和公开结果。回执为 followup:"poll"，或早期任务只返回完成状态时，由原提交者用 `task` 的 `plugin` 传 action: "status" 查询原任务。
 - 补发以前画好的图时，从原任务或当前会话取出图片的完整 URL。直接调用 recover_image 传入 url 和本次补发的 _requestKey。若还在运行，用 `task` 的 `plugin` 分支按任务编号查询。用取回结果的 images[].url 交付，原图不可用时说明情况。
 - 如果上次已提交回复，先核对发送回执。回执为 `unsent` 时，使用新图片地址和新的回复 `requestKey` 提交补发。重试同一次补发沿用该 key。

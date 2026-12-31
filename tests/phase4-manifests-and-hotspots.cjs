@@ -89,7 +89,8 @@ function checkSkills() {
   for (const file of skillMarkdowns) {
     const lines = fs.readFileSync(file, "utf8").split(/\r?\n/);
     const nonSubagent = lines.filter(line => !/subagent|mode:\s*"worker"/.test(line)).join("\n");
-    const nonBuiltinPlugin = lines.filter(line => !/(?:内置|通用).*plugin|plugin\s*工具/.test(line)).join("\n");
+    const nonBuiltinPlugin = lines.filter(line => !/(?:内置|通用).*plugin|plugin\s*工具|`task` 的 `plugin`/.test(line)).join("\n")
+      .replace(/task\(\{\s*plugin:\s*\{\s*action:\s*"status"/g, "");
     for (const pattern of legacyStartPatterns) {
       assert.equal(
         pattern.test(nonSubagent),
