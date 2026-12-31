@@ -268,7 +268,7 @@
     {
       "id": "content-monitor",
       "name": "内容监控",
-      "version": "1.1.5",
+      "version": "1.1.6",
       "description": "后台监控 Bilibili UP 主和 RSS/Atom Feed，并主动推送到指定聊天",
       "category": "subscription",
       "main": "index.js",
@@ -289,31 +289,31 @@
           "feishu"
         ],
         "requirements": [],
-        "changelog": "读取 B 站动态或直播状态失败时，显示对应操作和服务返回的错误码。",
+        "changelog": "合并同一订阅中的重复更新。语义筛选失败会保留待复查内容，连续失败三次后可用 /monitorcheck 重试。",
         "components": [
           "commands",
           "background"
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "de31586d53e2fa7a5d3a90236eed056b63d9e810",
+      "ref": "bd82f6c7c37d68c9901e1cd9999b78b4da53b81c",
       "files": [
         {
           "path": "index.js",
-          "size": 25988,
-          "sha256": "2bc76a031529ccda494947e35edc60df0e87423e2572be0fc192862f458401bf"
+          "size": 28701,
+          "sha256": "297b3f59bc73e7b2587fe65115ee7757fd1f5784c9d6e6748b5121dbea687915"
         },
         {
           "path": "plugin.json",
-          "size": 6914,
-          "sha256": "63556b6c7101192fe216be749d8602e4748b4d922cb5a6c1de2b6b21e0c69d4b"
+          "size": 6956,
+          "sha256": "f66883bc5b2a93f8a8a2f17978e22c4be61d1c12f90088cd8135b202839df072"
         }
       ]
     },
     {
       "id": "daily-checkin",
       "name": "每日签到",
-      "version": "1.0.4",
+      "version": "1.0.5",
       "description": "按群或私聊记录每日签到、连续天数和积分排行",
       "category": "community",
       "main": "index.js",
@@ -331,30 +331,30 @@
         "requirements": [
           "需要支持 api.updateState 的 OpenBot 版本"
         ],
-        "changelog": "更新插件市场分类。",
+        "changelog": "同一天重复签到时保留已有排名，减少重复写入。",
         "components": [
           "commands"
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "de31586d53e2fa7a5d3a90236eed056b63d9e810",
+      "ref": "bd82f6c7c37d68c9901e1cd9999b78b4da53b81c",
       "files": [
         {
           "path": "index.js",
-          "size": 7269,
-          "sha256": "e18983ba6c956cc69afaf0bfee57d60600381812412e31e1e77e6d3c99b6bc44"
+          "size": 7612,
+          "sha256": "962fb157c9a3df026296b8149736b6253f476f721c3817bb099001c251891f28"
         },
         {
           "path": "plugin.json",
-          "size": 2941,
-          "sha256": "2fc7dbdfecd0e44262b114bce046857144470f2e173697e7f6cdaf648d2ff750"
+          "size": 2980,
+          "sha256": "fc702ed6f26cdbeebcbf4368a28f1bf9b8ecf428d79ddbfe902e9094a16f62b6"
         }
       ]
     },
     {
       "id": "dice-maiden",
       "name": "骰娘",
-      "version": "1.3.5",
+      "version": "1.3.6",
       "description": "通用/暗骰、丰富骰式、CoC 7 版检定、对抗检定、角色卡和疯狂症状",
       "category": "entertainment",
       "main": "index.js",
@@ -373,13 +373,13 @@
         "requirements": [
           "群聊暗骰需要能向群成员发起私聊的实例。"
         ],
-        "changelog": "群聊暗骰优先通过通用私聊接口发送，保留 QQ 网关回退。",
+        "changelog": "修复同时检定时角色卡的理智和技能数值被覆盖的问题。",
         "components": [
           "commands"
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "de31586d53e2fa7a5d3a90236eed056b63d9e810",
+      "ref": "bd82f6c7c37d68c9901e1cd9999b78b4da53b81c",
       "files": [
         {
           "path": "README.md",
@@ -388,13 +388,13 @@
         },
         {
           "path": "index.js",
-          "size": 40059,
-          "sha256": "0d347fcf6c7a388ad72f6e0bb0f863b5f62bffdb134a65fe2a0b4659f1d813be"
+          "size": 41044,
+          "sha256": "082eb6a2187a14cb300f9a068c0f8da0be3145e51cc68c3010bd7d5a6eb7a916"
         },
         {
           "path": "plugin.json",
-          "size": 7632,
-          "sha256": "c118fe401349ee56c155f8bf921fb706f52458f1632affe5ffca7c9bf3ab0ad5"
+          "size": 7631,
+          "sha256": "42c36b43aa5dd11a3c5054fc4a111962d5657870b67972b7b263432f82c053ed"
         }
       ]
     },
@@ -592,7 +592,7 @@
     {
       "id": "mailbox",
       "name": "邮箱",
-      "version": "0.2.2",
+      "version": "0.3.0",
       "description": "查询、收发和整理邮件，管理 Gmail 会话、标签和草稿，关注新来信。",
       "category": "integration",
       "main": "index.js",
@@ -614,19 +614,19 @@
         "requirements": [
           "Gmail 使用 Google OAuth 授权；其他邮箱使用支持 TLS 的 IMAP / SMTP 服务。"
         ],
-        "changelog": "更新邮件正文解析组件，修复依赖中的安全问题。",
+        "changelog": "支持 IMAP 实时收信和断线补查，可交给副 Bot 筛选重要邮件。修复部分 Gmail 长邮件正文为空的问题。",
         "components": [
           "tools",
           "background"
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "c3908268715f5ed004e3b9b72911a03f93547499",
+      "ref": "bd82f6c7c37d68c9901e1cd9999b78b4da53b81c",
       "files": [
         {
           "path": "README.md",
-          "size": 5810,
-          "sha256": "ccc395b73284b8c8c412f4a66006ffbca3bc995ce678205fb4597cd656612168"
+          "size": 6909,
+          "sha256": "6980c9bf5cc262df1e15e3ee91fa9d14e4c042451af80bd4857f55e56587fe2e"
         },
         {
           "path": "authorize-gmail.cjs",
@@ -640,8 +640,8 @@
         },
         {
           "path": "gmail.cjs",
-          "size": 16310,
-          "sha256": "0715966c2aeb89c233b6bea90ee8cf2ffdc6a8e244b662e82d09ff87813ef12e"
+          "size": 18556,
+          "sha256": "4bcfb3df7456549f9367c29447dd0d9c365c712599e7ca2641e9379419580e1d"
         },
         {
           "path": "imap-actions.cjs",
@@ -650,8 +650,8 @@
         },
         {
           "path": "imap.cjs",
-          "size": 11534,
-          "sha256": "6ef325bee436983b135125d76154da986ac4470adcf0fa6482fda9a5c00df50d"
+          "size": 14338,
+          "sha256": "2d2c9153f65d487c173d4ed66551d129f4bac883ddad2495791bec1f23834f45"
         },
         {
           "path": "index.js",
@@ -659,9 +659,14 @@
           "sha256": "99fa1d95a55fb79bfe375bece29a8ea2bc4b0d3bf0e91d9e90955e28d9bb798e"
         },
         {
+          "path": "mail-check.cjs",
+          "size": 3126,
+          "sha256": "76af05c878408d6cf382a3ff17bb97b3a31a25b685a9ec1464c660b73a8bdc15"
+        },
+        {
           "path": "mailbox.cjs",
-          "size": 10678,
-          "sha256": "d6cf5aeaa6a82d75f35f31350537f9248400c8518bd352961815190e43f17a4e"
+          "size": 17199,
+          "sha256": "2d4aec7324411a15e24c7a9b8b5b087d066cf14cea05212182a1c7020f4fbf70"
         },
         {
           "path": "organize.cjs",
@@ -685,13 +690,13 @@
         },
         {
           "path": "plugin.json",
-          "size": 23703,
-          "sha256": "914e602997377c6bca466ba6972e0708c70a84e85e27ee68e9e654beeb2422f1"
+          "size": 24339,
+          "sha256": "ba67f469fb202908c3b24bb71046a709f3485062c850197c79c6edfa02c6a39d"
         },
         {
           "path": "process.cjs",
-          "size": 1634,
-          "sha256": "d6a6fde04765923a1f7d55ce0c5b8b033721d2889b4d1a287c13cd152f65cf5f"
+          "size": 1767,
+          "sha256": "a4fe8ddfc1ea68fae6085a48f40423a81c1ea666a42c4cdf25b374785c29d5dd"
         }
       ]
     },
@@ -761,7 +766,7 @@
     {
       "id": "meme-library",
       "name": "表情包",
-      "version": "2.6.15",
+      "version": "2.6.16",
       "description": "管理聊天表情，自动识图，通过共享检索模型按语境选图。",
       "category": "entertainment",
       "main": "index.js",
@@ -797,7 +802,7 @@
           "需要宿主提供 embeddings 和 vectorIndex 接口；图片准备服务仅安装 sharp，不再安装 Transformers 或 ONNX Runtime。",
           "检索模型和下载来源统一在 OpenBot 的模型设置中管理；不可用时使用插件的 BM25 关键词索引。"
         ],
-        "changelog": "更新表情包运行依赖，修复已知安全问题。",
+        "changelog": "加快图库翻页和后台刷新，已删除的表情不再占用图库名额。",
         "components": [
           "commands",
           "hooks",
@@ -808,7 +813,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "c3908268715f5ed004e3b9b72911a03f93547499",
+      "ref": "bd82f6c7c37d68c9901e1cd9999b78b4da53b81c",
       "files": [
         {
           "path": "README.md",
@@ -832,8 +837,8 @@
         },
         {
           "path": "index.js",
-          "size": 86120,
-          "sha256": "084381333dff6335aa6776ebd62dbb60f3253befbbab41dae121ca6d14d4c573"
+          "size": 90144,
+          "sha256": "a2eaedd160dee54cd396bdba6673be3590165770b6102f68bfb7e1235c62e419"
         },
         {
           "path": "mcp.json",
@@ -852,8 +857,8 @@
         },
         {
           "path": "plugin.json",
-          "size": 24483,
-          "sha256": "f69e774e3ed53529d7760e89c3417b2445a28fbb349d8981bb5ad587ae65168b"
+          "size": 24507,
+          "sha256": "631c7ef8ad7a6eec03feb293b81e56ceacafb242184d84cda07c49065a3f47f8"
         },
         {
           "path": "skills/stickers/SKILL.md",
@@ -862,8 +867,8 @@
         },
         {
           "path": "ui/app.js",
-          "size": 10455,
-          "sha256": "16849b662917f4e320f1b737bc491eaa95e43902d6748725f9a420f2361732fd"
+          "size": 10890,
+          "sha256": "a3202f0eff5c09b6a97309156de5d1dcb2da88fc825ec64ae53be16729a3c4e2"
         },
         {
           "path": "ui/index.html",
@@ -1509,7 +1514,7 @@
     {
       "id": "random-toolbox",
       "name": "随机工具箱",
-      "version": "1.0.6",
+      "version": "1.0.7",
       "description": "抛硬币、随机数、选项抽取和群成员抽取",
       "category": "entertainment",
       "main": "index.js",
@@ -1528,36 +1533,38 @@
         "requirements": [
           "群成员抽取需要当前实例有权限读取群成员列表。"
         ],
-        "changelog": "优先通过通用群成员接口读取群成员，保留 QQ 网关回退，支持读取分多页返回的列表。",
+        "changelog": "支持用 1-10 指定随机整数范围，保留负数区间。",
         "components": [
           "commands"
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "b2d563242618fc3d78a52d234f3fbf38f14fc861",
+      "ref": "bd82f6c7c37d68c9901e1cd9999b78b4da53b81c",
       "files": [
         {
           "path": "index.js",
-          "size": 3824,
-          "sha256": "aa926dc02a451446b3dd21996ca8e0992b0155ecd153c57cc3244f4c1157001a"
+          "size": 4067,
+          "sha256": "7ca402dd35cca7cd6e68c349933f15cd717c093a826f9cebeb8e8c10eb6d400c"
         },
         {
           "path": "plugin.json",
-          "size": 3117,
-          "sha256": "eda7db9408da875b12b11e62c21ed0b5b4d3ac7024a66b431e0bceca9ca0e756"
+          "size": 3065,
+          "sha256": "e4d61eea190d97770430c37a181bfb629179c9b492be65e7e5489a7becff5a3c"
         }
       ]
     },
     {
       "id": "search",
       "name": "搜索",
-      "version": "0.3.8",
+      "version": "0.4.0",
       "description": "搜索并核对网页资料、按描述找参考图，或用聊天图片查出处。",
       "category": "utility",
       "main": "index.js",
       "permissions": [
         "network",
         "secret",
+        "state",
+        "state:global",
         "history",
         "settings:import",
         "model:request",
@@ -1572,44 +1579,44 @@
           "feishu"
         ],
         "requirements": [
-          "需要 OpenBot 0.1.120 或更高版本。",
-          "Google 图片搜索需在已结算的项目启用 Cloud Vision API，并配置允许调用该 API 的 Key。"
+          "需要支持附件表单上传和多值条件的 OpenBot。",
+          "trace.moe 免密钥。其他搜图服务需填写对应的 API Key，Google Cloud Vision 还需启用结算。"
         ],
-        "changelog": "请先升级至 OpenBot 0.2.23 或更高版本。适配统一的任务进度查询和聊天回复工具，更新搜索结果取回与配图发送说明。",
+        "changelog": "新增百度千帆、SauceNAO 和 trace.moe，支持按图片用途自动选源和本机免费额度保护。",
         "components": [
           "tools",
           "skills"
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "53e21901e06f1274861f2cdebc174d65ce0d245a",
+      "ref": "bd82f6c7c37d68c9901e1cd9999b78b4da53b81c",
       "files": [
         {
           "path": "README.md",
-          "size": 1602,
-          "sha256": "bb1c9e6ac658d42f6875b2fc5b5b88d265de84a51075e5c284ba71008edd53a0"
+          "size": 2765,
+          "sha256": "9c3932b851e3094c4ca1ba801d8faf95aecd2ac12acea6bebec1c1dc6b77599b"
         },
         {
           "path": "index.js",
-          "size": 40541,
-          "sha256": "efc6606099eb1504a70bef74fcf6c4069cff8765eb4902244696c027839087ca"
+          "size": 51244,
+          "sha256": "d16783a77ade48060e5810e06d46510e16ee8497b9995df4849136680c77ece0"
         },
         {
           "path": "plugin.json",
-          "size": 15251,
-          "sha256": "a178d9d5c140c6a2cc729c9a189daf6860a8d127fb897d2fa3a56f5fe438995c"
+          "size": 16713,
+          "sha256": "f4d93941da783e24c600941a03b45ff65e660fcead13bce4fe610b0ad5dc4593"
         },
         {
           "path": "skills/search/SKILL.md",
-          "size": 5027,
-          "sha256": "2c169128b09084c4c00b04ca4f2c044216df20fa7e924584973d86ce04d731aa"
+          "size": 4897,
+          "sha256": "a02925c7c0f1563bee4de0d3c17467abb82640f5f7e1c1dd64084b3acab89bc7"
         }
       ]
     },
     {
       "id": "tool-workshop",
       "name": "工具工坊",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "description": "让 Bot 编写、试运行并保存可重复调用的 JavaScript 工具。",
       "category": "utility",
       "main": "index.js",
@@ -1632,7 +1639,7 @@
         "requirements": [
           "请先安装 OpenBot 0.1.99 或更新版本，再更新本插件。需支持 scriptExecution 及所选的显式能力。"
         ],
-        "changelog": "0.1.0：工具草稿、试运行、版本保存与复用；可显式授权联网、模型和媒体能力，自写绘图工具。",
+        "changelog": "工具列表显示当前可运行版本的名称和用途，另列未保存的草稿名称。",
         "components": [
           "hooks",
           "tools",
@@ -1640,7 +1647,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "b2d563242618fc3d78a52d234f3fbf38f14fc861",
+      "ref": "bd82f6c7c37d68c9901e1cd9999b78b4da53b81c",
       "files": [
         {
           "path": "README.md",
@@ -1649,13 +1656,13 @@
         },
         {
           "path": "index.js",
-          "size": 13270,
-          "sha256": "ee4ac020d0d1ac839a978f0790bbf085fedad0c6b4258afc021d035b86cfb402"
+          "size": 13504,
+          "sha256": "81aa3f218648cf002eb9a11fd76fd26ffa31f853481881f68b5df5633a2d14e0"
         },
         {
           "path": "plugin.json",
-          "size": 6280,
-          "sha256": "9a8612002e540f911244a196ce311e246d234f8bc753b88b5119e2539586ae5a"
+          "size": 6245,
+          "sha256": "f8236fd1c8aefdac4b3a786bf754680b548cbac63c8110488eb2cc1964ee1d7f"
         },
         {
           "path": "skills/tool-workshop/SKILL.md",
@@ -1667,7 +1674,7 @@
     {
       "id": "watch",
       "name": "Watch 视频阅读",
-      "version": "0.12.3",
+      "version": "0.12.4",
       "description": "在线读取视频或音频，字幕优先，无字幕时本地转写；支持聊天附件、直链、本地媒体和按时间补看。",
       "category": "utility",
       "main": "index.js",
@@ -1688,7 +1695,7 @@
           "角色启用 Skill 和插件的 MCP 工具。读取 Watch 分镜需要支持图片的模型",
           "安装时下载约 486 MB 的语音模型；本地转写可在设置中关闭"
         ],
-        "changelog": "请先升级至 OpenBot 0.2.23 或更高版本。适配统一任务工具，更新视频处理进度查询、子代理派发和追问说明。",
+        "changelog": "合并相邻字幕的读取请求。部分字幕读取失败时保留已核对的片段，并说明未读到的数量。",
         "components": [
           "tools",
           "skills",
@@ -1696,7 +1703,7 @@
         ],
         "hasBackgroundAgent": false
       },
-      "ref": "53e21901e06f1274861f2cdebc174d65ce0d245a",
+      "ref": "bd82f6c7c37d68c9901e1cd9999b78b4da53b81c",
       "files": [
         {
           "path": "README.md",
@@ -1710,8 +1717,8 @@
         },
         {
           "path": "index.js",
-          "size": 24069,
-          "sha256": "909cc9b8a207d4d41c63c72c1cca0195e0ee5e56f65120cafc934e570d9c747a"
+          "size": 25552,
+          "sha256": "78e25b1beae3a67c8932b1221eabcdc1d777151c35c313bf3831241571dcb7f7"
         },
         {
           "path": "mcp.json",
@@ -1720,8 +1727,8 @@
         },
         {
           "path": "plugin.json",
-          "size": 15185,
-          "sha256": "9281ddd6e88df288f194fa31e2812f00f3121dac8f64766df74c9020d0959c21"
+          "size": 15163,
+          "sha256": "103e334f1be4e231c710b280e8b7ec208761f6910141c398b7041151ac591cc8"
         },
         {
           "path": "requirements-asr.txt",
